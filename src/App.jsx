@@ -18,7 +18,7 @@ const fmt = (value, options) => new Intl.DateTimeFormat('es-NI', options || {dat
 const shortDate = value => fmt(value,{weekday:'short',day:'numeric',month:'short'});
 const clockTime = value => fmt(value,{hour:'numeric',minute:'2-digit',hourCycle:'h12'});
 const niceError = error => error?.message || 'Ocurrió un error inesperado. Inténtalo de nuevo.';
-const AUTH_REDIRECT_URL = 'https://frost-bandits-clan-app-git-main-keynorflores95-creator.vercel.app';
+const AUTH_REDIRECT_URL = 'https://frost-bandits-clan-app.vercel.app';
 function Snowfall(){
   const [flakes] = useState(()=>Array.from({length:34},(_,i)=>({id:i,left:(i*37)%100,size:3+(i*7)%7,duration:10+(i*11)%15,delay:-((i*5)%20),drift:((i*13)%70)-35,opacity:.25+((i*3)%7)/10})));
   return <div className="snowfall" aria-hidden="true">{flakes.map(f=><i key={f.id} style={{left:f.left+'%',width:f.size+'px',height:f.size+'px',opacity:f.opacity,animationDuration:f.duration+'s',animationDelay:f.delay+'s','--snow-drift':f.drift+'px'}}/>)}</div>;
@@ -76,7 +76,7 @@ export default function App(){
   const [confirmPassword,setConfirmPassword]=useState('');
   const [email,setEmail]=useState('');
   const [password,setPassword]=useState('');
-  const [displayName,setDisplayName]=useState('');
+  const [displayName,setDisplayName]=useState(()=>new URLSearchParams(window.location.search).get('invite_name')||'');
   const [busy,setBusy]=useState(false);
   const [rsvpBusy,setRsvpBusy]=useState('');
   const [notice,setNotice]=useState('');
@@ -211,10 +211,10 @@ export default function App(){
   useEffect(()=>{
     if(!session?.user||!inviteToken)return;
     let live=true;
-    supabase.rpc('fbt_accept_admin_invite',{p_token:inviteToken}).then(({error})=>{
+    supabase.rpc('fbt_accept_admin_invite_with_name',{p_token:inviteToken,p_display_name:displayName.trim()}).then(({error})=>{
       if(!live)return;
       if(error)setNotice('La invitación aún no pudo activarse: '+error.message);
-      else{setNotice('Invitación aceptada. Tu acceso ADM está listo.');setShowLogin(false);window.history.replaceState({},'',window.location.pathname);loadAccount(session.user);}
+      else{setNotice('Invitación aceptada. Tu acceso ADM está listo.');setShowLogin(false);window.history.replaceState({},'',window.location.pathname);setDisplayName('');loadAccount(session.user);}
     });
     return()=>{live=false;};
   },[session,inviteToken]);
@@ -229,14 +229,18 @@ export default function App(){
     try{
       if(inviteToken){
         const targetEmail=email.trim().toLowerCase();
+        const targetName=displayName.trim();
+        if(!targetName)throw new Error('Escribe el nombre que aparecerá en el equipo administrativo.');
         if(!targetEmail)throw new Error('Escribe el correo al que fue enviada la invitación.');
-        const emailRedirectTo=`${AUTH_REDIRECT_URL}/?invite=${encodeURIComponent(inviteToken)}`;
+        const {error:inviteError}=await supabase.rpc('fbt_validate_admin_invite',{p_token:inviteToken,p_email:targetEmail});
+        if(inviteError)throw inviteError;
+        const emailRedirectTo=`${AUTH_REDIRECT_URL}/?invite=${encodeURIComponent(inviteToken)}&invite_name=${encodeURIComponent(targetName)}`;
         const {error}=await supabase.auth.signInWithOtp({
           email:targetEmail,
-          options:{emailRedirectTo,shouldCreateUser:true}
+          options:{emailRedirectTo,shouldCreateUser:true,data:{full_name:targetName}}
         });
         if(error)throw error;
-        setNotice('¡Listo! Enviamos un enlace seguro a '+targetEmail+'. Abre ese correo y pulsa «Confirmar acceso» para activar tu cuenta ADM. No necesitas crear ni escribir una contraseña.');
+        setNotice('¡Listo, '+targetName+'! Enviamos un enlace seguro a '+targetEmail+'. Abre ese correo y pulsa «Confirmar acceso» para activar tu cuenta ADM. No necesitas contraseña.');
       }else if(authMode==='signup'){
         const {data,error}=await supabase.auth.signUp({email:email.trim().toLowerCase(),password,options:{data:{full_name:displayName},emailRedirectTo:AUTH_REDIRECT_URL}});
         if(error)throw error;
