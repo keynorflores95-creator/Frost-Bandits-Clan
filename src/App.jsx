@@ -76,7 +76,8 @@ export default function App(){
   const [confirmPassword,setConfirmPassword]=useState('');
   const [email,setEmail]=useState('');
   const [password,setPassword]=useState('');
-  const [displayName,setDisplayName]=useState(()=>new URLSearchParams(window.location.search).get('invite_name')||'');
+  const [displayName,setDisplayName]=useState('');
+  const [username,setUsername]=useState(()=>new URLSearchParams(window.location.search).get('invite_username')||'');
   const [busy,setBusy]=useState(false);
   const [rsvpBusy,setRsvpBusy]=useState('');
   const [notice,setNotice]=useState('');
@@ -211,13 +212,14 @@ export default function App(){
   useEffect(()=>{
     if(!session?.user||!inviteToken)return;
     let live=true;
-    supabase.rpc('fbt_accept_admin_invite_with_name',{p_token:inviteToken,p_display_name:displayName.trim()}).then(({error})=>{
+    if(!username.trim())return;
+    supabase.rpc('fbt_accept_admin_invite_with_username',{p_token:inviteToken,p_username:username.trim()}).then(({error})=>{
       if(!live)return;
       if(error)setNotice('La invitación aún no pudo activarse: '+error.message);
-      else{setNotice('Invitación aceptada. Tu acceso ADM está listo.');setShowLogin(false);window.history.replaceState({},'',window.location.pathname);setDisplayName('');loadAccount(session.user);}
+      else{setNotice('Invitación aceptada. Tu cuenta '+username.trim()+' ya tiene acceso ADM.');setShowLogin(false);window.history.replaceState({},'',window.location.pathname);setUsername('');loadAccount(session.user);}
     });
     return()=>{live=false;};
-  },[session,inviteToken]);
+  },[session,inviteToken,username]);
   useEffect(()=>{if(page==='members-admin')loadMembers()},[page,access]);
   useEffect(()=>{if(page==='admins-admin')loadAdmins()},[page,access]);
   useEffect(()=>{if(page==='events-admin')loadManagedEvents()},[page,access]);
@@ -229,18 +231,18 @@ export default function App(){
     try{
       if(inviteToken){
         const targetEmail=email.trim().toLowerCase();
-        const targetName=displayName.trim();
-        if(!targetName)throw new Error('Escribe el nombre que aparecerá en el equipo administrativo.');
+        const targetUsername=username.trim().toLowerCase();
+        if(!/^[a-z0-9_]{3,24}$/.test(targetUsername))throw new Error('El nombre de usuario debe tener entre 3 y 24 caracteres: letras, números o guion bajo.');
         if(!targetEmail)throw new Error('Escribe el correo al que fue enviada la invitación.');
         const {error:inviteError}=await supabase.rpc('fbt_validate_admin_invite',{p_token:inviteToken,p_email:targetEmail});
         if(inviteError)throw inviteError;
-        const emailRedirectTo=`${AUTH_REDIRECT_URL}/?invite=${encodeURIComponent(inviteToken)}&invite_name=${encodeURIComponent(targetName)}`;
+        const emailRedirectTo=`${AUTH_REDIRECT_URL}/?invite=${encodeURIComponent(inviteToken)}&invite_username=${encodeURIComponent(targetUsername)}`;
         const {error}=await supabase.auth.signInWithOtp({
           email:targetEmail,
-          options:{emailRedirectTo,shouldCreateUser:true,data:{full_name:targetName}}
+          options:{emailRedirectTo,shouldCreateUser:true,data:{full_name:targetUsername}}
         });
         if(error)throw error;
-        setNotice('¡Listo, '+targetName+'! Enviamos un enlace seguro a '+targetEmail+'. Abre ese correo y pulsa «Confirmar acceso» para activar tu cuenta ADM. No necesitas contraseña.');
+        setNotice('¡Listo, '+targetUsername+'! Enviamos un enlace seguro a '+targetEmail+'. Al confirmar el correo volverás a FBT y se activará tu modo ADM.');
       }else if(authMode==='signup'){
         const {data,error}=await supabase.auth.signUp({email:email.trim().toLowerCase(),password,options:{data:{full_name:displayName},emailRedirectTo:AUTH_REDIRECT_URL}});
         if(error)throw error;
@@ -385,7 +387,7 @@ export default function App(){
     const {data,error}=await supabase.rpc('fbt_create_admin_invite',{p_invited_email:inviteEmail.trim().toLowerCase(),p_expires_in_hours:72});
     setBusy(false);
     if(error){setError(error.message);return;}
-    setInviteLink(AUTH_REDIRECT_URL+'/?invite='+data.token);setInviteEmail('');
+    setInviteLink(AUTH_REDIRECT_URL+'/?invite='+encodeURIComponent(data.token));setInviteEmail('');
   }
   async function changePermission(userId,key,enabled){
     const {error}=await supabase.rpc('fbt_set_user_permission',{p_user_id:userId,p_permission_key:key,p_enabled:enabled});
@@ -471,6 +473,6 @@ export default function App(){
       {page==='admins-admin'&&can('admins.manage')&&<section className="panel form-panel"><span className="eyebrow">CONTROL EXCLUSIVO DEL OWNER</span><h2>Equipo administrativo</h2><form onSubmit={createInvite}><label>Correo del nuevo ADM<input required type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="correo@ejemplo.com"/></label><button className="primary-button" disabled={busy}>{busy?'Generando…':'Crear invitación segura'}</button></form>{inviteLink&&<div className="invite-box"><label>Enlace de invitación<input readOnly value={inviteLink}/></label><button className="outline-button" onClick={()=>navigator.clipboard.writeText(inviteLink).then(()=>setNotice('Invitación copiada.'))}>Copiar enlace</button></div>}<h3 className="subheading">Administradores registrados</h3><button className="outline-button" onClick={loadAdmins} disabled={loadingAdmins}>{loadingAdmins?'Cargando…':'Actualizar equipo'}</button>{adminRoster.map(row=><div className="admin-member" key={row.user_id}><div><b>{row.display_name||row.email}</b><small>{row.email} · {row.role_key} · {row.member_status}</small></div>{row.role_key==='ADM'&&<div className="permission-list">{PERMISSIONS.filter(p=>p[0]!=='admins.manage').map(p=>{const state=(permissionRows[row.user_id]||[]).find(x=>x.permission_key===p[0]);return <label key={p[0]}><input type="checkbox" checked={!!state?.enabled} onChange={e=>changePermission(row.user_id,p[0],e.target.checked)}/>{p[1]}</label>})}</div>}</div>)}</section>}
       <footer>© {new Date().getFullYear()} FROST BANDITS CLAN <span>UNITED BY THE FROST.</span></footer>
     </main>
-    {showLogin&&<div className="modal-backdrop" onClick={()=>{if(!recoveryMode)setShowLogin(false)}}><section className="login-modal" onClick={e=>e.stopPropagation()}><button className="close-modal" onClick={()=>{setShowLogin(false);setRecoveryMode(false)}}>×</button><Logo/><span className="eyebrow">{recoveryMode?'RECUPERACIÓN SEGURA':authMode==='signup'?'REGISTRO DE MIEMBRO':'ACCESO DE CLAN'}</span><h2>{recoveryMode?'Crea tu nueva contraseña':inviteToken?'Aceptar invitación ADM':authMode==='signup'?'Únete a Frost Bandits':'Acceso administrativo'}</h2><p>{recoveryMode?'El enlace fue validado. Escribe y confirma tu nueva contraseña para recuperar el acceso.':inviteToken?'Has recibido una invitación para Frost Bandits Clan. Escribe únicamente el correo al que fue enviada. Te mandaremos un enlace seguro para confirmar tu identidad; no necesitas contraseña.':authMode==='signup'?'Crea tu cuenta para entrar a la comunidad. La aprobación corresponde al OWNER.':'El modo ADM está reservado a cuentas autorizadas.'}</p>{recoveryMode?<form onSubmit={saveNewPassword}><label>Nueva contraseña<input required type="password" minLength={8} autoComplete="new-password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="Mínimo 8 caracteres"/></label><label>Confirmar contraseña<input required type="password" minLength={8} autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Repite la contraseña"/></label><button className="primary-button" disabled={busy}>{busy?'Guardando…':'Guardar nueva contraseña'}</button></form>:<><form onSubmit={submitAuth}>{(inviteToken||authMode==='signup')&&<label>Nombre visible<input required maxLength={80} value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="Escribe tu nombre"/></label>}<label>Correo electrónico<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="correo@ejemplo.com" autoComplete="email"/></label>{!inviteToken&&<label>Contraseña<input required type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Tu contraseña" autoComplete={authMode==='signup'?'new-password':'current-password'}/></label>}<button className="primary-button" disabled={busy||cooldown>0}>{busy?'Procesando…':cooldown>0?'Espera '+cooldown+'s':inviteToken?'Enviar enlace de acceso':authMode==='signup'?'Crear cuenta':'Iniciar sesión'}</button></form>{!inviteToken&&authMode==='login'&&<button className="forgot-link" disabled={busy||cooldown>0} onClick={requestPasswordReset}>{cooldown>0?'Espera '+cooldown+'s para volver a solicitar':'Olvidé mi contraseña'}</button>}{!inviteToken&&<button className="switch-auth" onClick={()=>{setAuthMode(authMode==='login'?'signup':'login');setError('');setNotice('')}}>{authMode==='login'?'¿Nuevo en FBT? Crear cuenta':'Ya tengo cuenta · Iniciar sesión'}</button>}</>}</section></div>}
+    {showLogin&&<div className="modal-backdrop" onClick={()=>{if(!recoveryMode)setShowLogin(false)}}><section className="login-modal" onClick={e=>e.stopPropagation()}><button className="close-modal" onClick={()=>{setShowLogin(false);setRecoveryMode(false)}}>×</button><Logo/><span className="eyebrow">{recoveryMode?'RECUPERACIÓN SEGURA':authMode==='signup'?'REGISTRO DE MIEMBRO':'ACCESO DE CLAN'}</span><h2>{recoveryMode?'Crea tu nueva contraseña':inviteToken?'Activar mi acceso ADM':authMode==='signup'?'Únete a Frost Bandits':'Acceso administrativo'}</h2><p>{recoveryMode?'El enlace fue validado. Escribe y confirma tu nueva contraseña para recuperar el acceso.':inviteToken?'Has recibido una invitación ADM. Elige tu nombre de usuario y escribe el correo autorizado. Te enviaremos un enlace para confirmar que el correo es tuyo; al verificarlo regresarás a esta misma app FBT y se activará tu acceso.':authMode==='signup'?'Crea tu cuenta para entrar a la comunidad. La aprobación corresponde al OWNER.':'El modo ADM está reservado a cuentas autorizadas.'}</p>{recoveryMode?<form onSubmit={saveNewPassword}><label>Nueva contraseña<input required type="password" minLength={8} autoComplete="new-password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="Mínimo 8 caracteres"/></label><label>Confirmar contraseña<input required type="password" minLength={8} autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Repite la contraseña"/></label><button className="primary-button" disabled={busy}>{busy?'Guardando…':'Guardar nueva contraseña'}</button></form>:<><form onSubmit={submitAuth}>{inviteToken?<label>Nombre de usuario<input required minLength={3} maxLength={24} pattern="[A-Za-z0-9_]{3,24}" autoComplete="username" value={username} onChange={e=>setUsername(e.target.value.toLowerCase())} placeholder="Ej. Frost_King"/><small>3–24 caracteres: letras, números y guion bajo. Si está ocupado, podrás elegir otro.</small></label>:authMode==='signup'&&<label>Nombre visible<input required maxLength={80} value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="Escribe tu nombre"/></label>}<label>Correo electrónico<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="correo@ejemplo.com" autoComplete="email"/></label>{!inviteToken&&<label>Contraseña<input required type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Tu contraseña" autoComplete={authMode==='signup'?'new-password':'current-password'}/></label>}<button className="primary-button" disabled={busy||cooldown>0}>{busy?'Procesando…':cooldown>0?'Espera '+cooldown+'s':inviteToken?'Confirmar correo y activar ADM':authMode==='signup'?'Crear cuenta':'Iniciar sesión'}</button></form>{!inviteToken&&authMode==='login'&&<button className="forgot-link" disabled={busy||cooldown>0} onClick={requestPasswordReset}>{cooldown>0?'Espera '+cooldown+'s para volver a solicitar':'Olvidé mi contraseña'}</button>}{!inviteToken&&<button className="switch-auth" onClick={()=>{setAuthMode(authMode==='login'?'signup':'login');setError('');setNotice('')}}>{authMode==='login'?'¿Nuevo en FBT? Crear cuenta':'Ya tengo cuenta · Iniciar sesión'}</button>}</>}</section></div>}
   </div>;
 }
