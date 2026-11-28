@@ -168,8 +168,19 @@ export default function App(){
   useEffect(()=>{
     let active=true;
     const init=async()=>{
+      const url=new URL(window.location.href);
+      const hash=new URLSearchParams(url.hash.replace(/^#/,''));
+      const authCode=url.searchParams.get('code');
+      if(authCode){
+        const {data,error}=await supabase.auth.exchangeCodeForSession(authCode);
+        if(error){setError('No se pudo validar el enlace: '+niceError(error));}
+        else if(data.session){setRecoveryMode(true);setShowLogin(true);setNotice('Enlace validado. Ahora crea tu nueva contraseña.');}
+        url.searchParams.delete('code');
+        window.history.replaceState({},document.title,url.pathname+url.search+url.hash);
+      }
       const {data:{session:current}}=await supabase.auth.getSession();
       if(!active)return;
+      if(hash.get('type')==='recovery'&&current){setRecoveryMode(true);setShowLogin(true);setNotice('Enlace de recuperación validado. Crea tu nueva contraseña.');}
       setSession(current);
       if(current?.user)await loadAccount(current.user);
     };
@@ -264,8 +275,14 @@ export default function App(){
     await supabase.auth.signOut();setPage('home');setShowLogin(false);setNotice('Sesión cerrada.');
   }
   async function installApp(){
-    if(!installPrompt){setNotice('En el menú del navegador elige «Instalar aplicación» o «Añadir a pantalla de inicio».');return;}
-    installPrompt.prompt();await installPrompt.userChoice;setInstallPrompt(null);
+    if(installPrompt){installPrompt.prompt();await installPrompt.userChoice;setInstallPrompt(null);return;}
+    const ua=navigator.userAgent||'';
+    const isIOS=/iphone|ipad|ipod/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+    if(isIOS){
+      setNotice('Para instalar FBT en iPhone: abre esta página en Safari, toca Compartir (cuadrado con flecha hacia arriba), elige «Añadir a pantalla de inicio» y pulsa «Añadir». Si no aparece, desplázate en el menú de Compartir.');
+      return;
+    }
+    setNotice('Abre el menú del navegador y selecciona «Instalar aplicación» o «Añadir a pantalla de inicio».');
   }
   function openAdmin(){
     if(isAdmin){setPage(page==='admin'?'home':'admin');setMobileMenu(false);return;}
