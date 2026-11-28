@@ -160,8 +160,8 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}button:disabled{
 .error-banner{position:relative;margin:0 0 14px;padding:11px 40px 11px 13px;background:#351b22;border:1px solid #874553;color:#ffbdc7;border-radius:9px;font-size:11px;line-height:1.5}
 .error-banner button{position:absolute;right:9px;top:6px;border:0;background:none;color:#ffc7cf;font-size:19px}
 .cooldown-note{color:#f0d59b;background:#312718;border:1px solid #806a3f;border-radius:9px;padding:10px;font-size:10px}
-.modal-backdrop{position:fixed;inset:0;background:#030a12dd;backdrop-filter:blur(9px);display:grid;place-items:center;z-index:30;padding:18px}
-.login-modal{width:min(100%,430px);max-height:92vh;overflow:auto;position:relative;border:1px solid #3d6c89;border-radius:19px;padding:28px;background:linear-gradient(145deg,#142c42,#091522);box-shadow:0 20px 80px #000c}
+.modal-backdrop{position:fixed;inset:0;background:#030a12dd;backdrop-filter:blur(9px);display:grid;place-items:center;z-index:30;padding:max(18px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));overflow-y:auto;-webkit-overflow-scrolling:touch}
+.login-modal{width:min(100%,430px);max-height:min(92vh,calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px));overflow:auto;position:relative;border:1px solid #3d6c89;border-radius:19px;padding:28px;background:linear-gradient(145deg,#142c42,#091522);box-shadow:0 20px 80px #000c}
 .login-modal>.fbt-logo{justify-content:center;margin:0 auto 15px}
 .login-modal>.fbt-logo img{width:78px;height:78px}
 .login-modal>.fbt-logo span{display:none}
