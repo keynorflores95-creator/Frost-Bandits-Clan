@@ -113,13 +113,16 @@ export default function App(){
   const upcoming=useMemo(()=>events.filter(e=>e.status==='published'&&new Date(e.starts_at).getTime()+3600000>Date.now()).sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at)),[events,clock]);
 
   async function loadAccount(user){
-    if(!user||!supabase){setProfile(null);setAccess(null);return;}
+    if(!user||!supabase){setProfile(null);setAccess(null);return null;}
     const [p,a]=await Promise.all([
       supabase.from('fbt_profiles').select('*').eq('user_id',user.id).maybeSingle(),
       supabase.rpc('fbt_my_access')
     ]);
+    if(p.error){setError('No se pudo cargar tu perfil: '+niceError(p.error));}
+    if(a.error){setError('No se pudieron cargar tus permisos: '+niceError(a.error));setProfile(p.data||null);setAccess(null);return null;}
     setProfile(p.data||null);
     setAccess(a.data||null);
+    return a.data||null;
   }
   async function loadPublicData(){
     if(!supabase)return;
@@ -135,9 +138,9 @@ export default function App(){
     setDataLoading(false);
   }
   async function loadManagedEvents(){
-    if(!can('events.manage'))return;
+    if(!can('events.manage')){setDataError('Tu sesión todavía no reconoce el permiso para administrar eventos. Pulsa ADMIN para actualizar los permisos.');return;}
     const {data,error}=await supabase.from('fbt_events').select('*').order('starts_at',{ascending:false});
-    if(error)setDataError(error.message);else setEvents(data||[]);
+    if(error)setDataError('No se pudieron cargar los eventos: '+niceError(error));else{setEvents(data||[]);setDataError('');}
   }
   async function loadMembers(){
     if(!can('members.view'))return;
@@ -286,10 +289,16 @@ export default function App(){
     }
     setNotice('Abre el menú del navegador y selecciona «Instalar aplicación» o «Añadir a pantalla de inicio».');
   }
-  function openAdmin(){
-    if(isAdmin){setPage(page==='admin'?'home':'admin');setMobileMenu(false);return;}
-    if(session?.user){setNotice(access?.status==='pending'?'Tu cuenta está pendiente de aprobación del OWNER.':'Tu cuenta no tiene permisos administrativos.');return;}
-    setError('');setShowLogin(true);setAuthMode('login');
+  async function openAdmin(){
+    setError('');setNotice('');
+    const {data:{session:latestSession},error:sessionError}=await supabase.auth.getSession();
+    if(sessionError){setError('No se pudo comprobar tu sesión: '+niceError(sessionError));return;}
+    if(!latestSession?.user){setShowLogin(true);setAuthMode('login');return;}
+    setSession(latestSession);
+    const freshAccess=await loadAccount(latestSession.user);
+    const allowed=freshAccess?.status==='active'&&(freshAccess?.role==='OWNER'||freshAccess?.role==='ADM');
+    if(allowed){setPage(page==='admin'?'home':'admin');setMobileMenu(false);return;}
+    setNotice(freshAccess?.status==='pending'?'Tu cuenta está pendiente de aprobación del OWNER.':freshAccess?.status==='suspended'?'Tu cuenta está suspendida.':'No se detectaron permisos administrativos. Cierra sesión y vuelve a entrar si acabas de recibir un cambio de rol.');
   }
   function navigate(next){
     if(next==='admin'&&!isAdmin){openAdmin();return;}
@@ -427,7 +436,7 @@ export default function App(){
       </>}
       {page==='events'&&<><div className="section-heading"><div><span className="eyebrow">AGENDA FBT</span><h2>Todos los eventos</h2></div><span className="muted">{upcoming.length} próximos</span></div>{upcoming.length?<div className="events-list">{upcoming.map(event=><EventCard key={event.id} event={event} canRsvp={isActive} busy={rsvpBusy===event.id} onRsvp={rsvp}/>)}</div>:<div className="empty-state"><Icon name="calendar"/><h3>No hay eventos próximos</h3><p>Vuelve pronto para consultar las nuevas actividades.</p></div>}</>}
       {page==='calendar'&&<section className="panel calendar-panel"><div className="section-heading"><div><span className="eyebrow">VISTA MENSUAL</span><h2>{fmt(clock,{month:'long',year:'numeric'})}</h2></div></div><div className="calendar-grid">{['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'].map(day=><b key={day}>{day}</b>)}{Array.from({length:new Date(clock.getFullYear(),clock.getMonth(),1).getDay()},(_,i)=><span key={'empty-'+i}/>)}{Array.from({length:new Date(clock.getFullYear(),clock.getMonth()+1,0).getDate()},(_,i)=>{const n=i+1;const dayEvents=upcoming.filter(e=>{const d=new Date(e.starts_at);return d.getFullYear()===clock.getFullYear()&&d.getMonth()===clock.getMonth()&&d.getDate()===n});return <div key={n} className={'calendar-day '+(n===clock.getDate()?'today':'')}><span>{n}</span>{dayEvents.map(e=><small key={e.id} title={e.title}>{e.title}</small>)}</div>})}</div></section>}
-      {page==='admin'&&<section className="admin-welcome"><span className="eyebrow">ACCESO AUTORIZADO</span><h2>Panel de administración</h2><p>Bienvenido, {profile?.display_name||session?.user?.email}. Tus herramientas dependen de los permisos asignados.</p>{isAdmin?<div className="admin-grid">{adminCards.map(item=><button className="admin-card" key={item[0]} onClick={()=>navigate(item[0])}><Icon name={item[4]}/><b>{item[1]}</b><span>{item[2]}</span><em>Abrir panel →</em></button>)}</div>:<div className="empty-state"><h3>Acceso restringido</h3><p>Tu cuenta no tiene permisos para el modo administrativo.</p></div>}</section>}
+      {page==='admin'&&<section className="admin-welcome"><span className="eyebrow">ACCESO AUTORIZADO</span><h2>Panel de administración</h2><p>Bienvenido, {profile?.display_name||session?.user?.email}. Tus herramientas dependen de los permisos asignados.</p>{isAdmin?<><div className="admin-grid">{adminCards.map(item=><button className="admin-card" key={item[0]} onClick={()=>navigate(item[0])}><Icon name={item[4]}/><b>{item[1]}</b><span>{item[2]}</span><em>Abrir panel →</em></button>)}</div>{can('events.manage')&&<div className="admin-quick-actions"><div><b>Agenda del clan</b><span>Publica una nueva actividad o administra las existentes.</span></div><button className="primary-button" onClick={()=>{clearEventForm();navigate('events-admin')}}><Icon name="plus"/> Crear evento</button></div>}</>:<div className="empty-state"><h3>Acceso restringido</h3><p>Tu cuenta no tiene permisos para el modo administrativo.</p><button className="outline-button" onClick={openAdmin}>Actualizar mis permisos</button></div>}</section>}
       {page==='events-admin'&&can('events.manage')&&<section className="panel form-panel"><span className="eyebrow">GESTIÓN DE AGENDA</span><h2>{editingEvent?'Editar evento':'Publicar nuevo evento'}</h2><form onSubmit={saveEvent}>
         <label>Nombre del evento<input required value={eventTitle} onChange={e=>setEventTitle(e.target.value)} placeholder="Ej. Torneo Frost Arena"/></label>
         <label>Descripción<textarea required value={eventDescription} onChange={e=>setEventDescription(e.target.value)} placeholder="Detalles de la actividad"/></label>
