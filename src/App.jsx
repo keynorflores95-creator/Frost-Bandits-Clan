@@ -18,6 +18,7 @@ const fmt = (value, options) => new Intl.DateTimeFormat('es-NI', options || {dat
 const shortDate = value => fmt(value,{weekday:'short',day:'numeric',month:'short'});
 const clockTime = value => fmt(value,{hour:'numeric',minute:'2-digit',hourCycle:'h12'});
 const niceError = error => error?.message || 'Ocurrió un error inesperado. Inténtalo de nuevo.';
+const AUTH_REDIRECT_URL = 'https://frost-bandits-clan-app-git-main-keynorflores95-creator.vercel.app';
 function Snowfall(){
   const [flakes] = useState(()=>Array.from({length:34},(_,i)=>({id:i,left:(i*37)%100,size:3+(i*7)%7,duration:10+(i*11)%15,delay:-((i*5)%20),drift:((i*13)%70)-35,opacity:.25+((i*3)%7)/10})));
   return <div className="snowfall" aria-hidden="true">{flakes.map(f=><i key={f.id} style={{left:f.left+'%',width:f.size+'px',height:f.size+'px',opacity:f.opacity,animationDuration:f.duration+'s',animationDelay:f.delay+'s','--snow-drift':f.drift+'px'}}/>)}</div>;
@@ -213,7 +214,7 @@ export default function App(){
     setBusy(true);setError('');setNotice('');
     try{
       if(authMode==='signup'){
-        const {data,error}=await supabase.auth.signUp({email,password,options:{data:{full_name:displayName},emailRedirectTo:window.location.origin}});
+        const {data,error}=await supabase.auth.signUp({email,password,options:{data:{full_name:displayName},emailRedirectTo:AUTH_REDIRECT_URL}});
         if(error)throw error;
         setNotice(data.session?'Cuenta creada. Revisando permisos e invitación…':'Registro recibido. Confirma tu correo para activar tu cuenta. Las cuentas nuevas esperan aprobación del OWNER.');
       }else{
@@ -230,21 +231,34 @@ export default function App(){
     }finally{setBusy(false);}
   }
   async function requestPasswordReset(){
-    if(!email){setError('Escribe primero tu correo electrónico.');return;}
-    setBusy(true);setError('');
-    const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin});
-    setBusy(false);
-    if(error)setError(error.message);else setNotice('Si el correo está registrado, recibirás un enlace de recuperación.');
+    const targetEmail=email.trim();
+    if(!targetEmail){setError('Escribe primero el correo de tu cuenta FBT.');return;}
+    if(!supabase){setError('La conexión de autenticación no está configurada. Avisa al administrador.');return;}
+    setBusy(true);setError('');setNotice('');
+    try{
+      const {error}=await supabase.auth.resetPasswordForEmail(targetEmail,{redirectTo:AUTH_REDIRECT_URL});
+      if(error)throw error;
+      setNotice('Solicitud enviada. Revisa la bandeja de entrada y SPAM de '+targetEmail+'. Si no llega en unos minutos, revisaremos la configuración de correo de Supabase.');
+    }catch(err){
+      const message=String(err?.message||'');
+      if(/redirect|url.*allowed|not allowed/i.test(message))setError('Supabase está rechazando la dirección de retorno. El administrador debe permitir '+AUTH_REDIRECT_URL+' en Authentication → URL Configuration → Redirect URLs.');
+      else if(/rate limit|too many requests|email rate/i.test(message))setError('Supabase limitó temporalmente los correos. Espera unos minutos antes de solicitar otro.');
+      else setError('No se pudo enviar la recuperación: '+(message||'error desconocido'));
+    }finally{setBusy(false);}
   }
   async function saveNewPassword(e){
     e.preventDefault();
+    if(!supabase){setError('No hay conexión con el servicio de autenticación.');return;}
     if(newPassword.length<8){setError('La contraseña debe tener al menos 8 caracteres.');return;}
     if(newPassword!==confirmPassword){setError('Las contraseñas no coinciden.');return;}
     setBusy(true);setError('');setNotice('');
-    const {error}=await supabase.auth.updateUser({password:newPassword});
-    setBusy(false);
-    if(error){setError(error.message);return;}
-    setPassword('');setNewPassword('');setConfirmPassword('');setRecoveryMode(false);setShowLogin(false);setNotice('Contraseña actualizada. Ya puedes iniciar sesión en FBT.');
+    try{
+      const {error}=await supabase.auth.updateUser({password:newPassword});
+      if(error)throw error;
+      setPassword('');setNewPassword('');setConfirmPassword('');setRecoveryMode(false);setShowLogin(false);setNotice('Contraseña actualizada correctamente. Ya puedes iniciar sesión en FBT.');
+      window.history.replaceState({},document.title,window.location.pathname);
+    }catch(err){setError('No se pudo actualizar la contraseña: '+niceError(err));}
+    finally{setBusy(false);}
   }
   async function logout(){
     await supabase.auth.signOut();setPage('home');setShowLogin(false);setNotice('Sesión cerrada.');
