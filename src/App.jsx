@@ -70,6 +70,9 @@ export default function App(){
   const [mobileMenu,setMobileMenu]=useState(false);
   const [showLogin,setShowLogin]=useState(false);
   const [authMode,setAuthMode]=useState('login');
+  const [recoveryMode,setRecoveryMode]=useState(false);
+  const [newPassword,setNewPassword]=useState('');
+  const [confirmPassword,setConfirmPassword]=useState('');
   const [email,setEmail]=useState('');
   const [password,setPassword]=useState('');
   const [displayName,setDisplayName]=useState('');
@@ -170,7 +173,8 @@ export default function App(){
       if(current?.user)await loadAccount(current.user);
     };
     init().catch(e=>setError(niceError(e)));
-    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,next)=>{
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((event,next)=>{
+      if(event==='PASSWORD_RECOVERY'){setRecoveryMode(true);setShowLogin(true);setAuthMode('login');setError('');setNotice('Enlace verificado. Crea tu nueva contraseña.');}
       setSession(next);
       if(next?.user)loadAccount(next.user).catch(e=>setError(niceError(e)));
       else{setProfile(null);setAccess(null);setPage('home');}
@@ -231,6 +235,16 @@ export default function App(){
     const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin});
     setBusy(false);
     if(error)setError(error.message);else setNotice('Si el correo está registrado, recibirás un enlace de recuperación.');
+  }
+  async function saveNewPassword(e){
+    e.preventDefault();
+    if(newPassword.length<8){setError('La contraseña debe tener al menos 8 caracteres.');return;}
+    if(newPassword!==confirmPassword){setError('Las contraseñas no coinciden.');return;}
+    setBusy(true);setError('');setNotice('');
+    const {error}=await supabase.auth.updateUser({password:newPassword});
+    setBusy(false);
+    if(error){setError(error.message);return;}
+    setPassword('');setNewPassword('');setConfirmPassword('');setRecoveryMode(false);setShowLogin(false);setNotice('Contraseña actualizada. Ya puedes iniciar sesión en FBT.');
   }
   async function logout(){
     await supabase.auth.signOut();setPage('home');setShowLogin(false);setNotice('Sesión cerrada.');
