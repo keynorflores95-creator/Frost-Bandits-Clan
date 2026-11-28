@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from './lib/supabase';
 
 const PERMISSIONS = [
+  ['events.view','Ver eventos publicados'],
   ['events.manage','Gestionar eventos'],
+  ['announcements.view','Ver comunicados'],
   ['announcements.manage','Gestionar comunicados'],
   ['members.view','Ver miembros'],
   ['members.manage','Aprobar y gestionar miembros'],
@@ -356,7 +358,7 @@ export default function App(){
       {mobileMenu&&<section className="mobile-menu-panel panel"><span className="eyebrow">NAVEGACIÓN FBT</span><h2>Menú principal</h2><div className="mobile-menu-links">{mainNav.map(([id,label,icon])=><button key={id} onClick={()=>navigate(id)}><Icon name={icon}/><span>{label}</span></button>)}{isAdmin&&<button onClick={()=>navigate('admin')}><Icon name="shield"/><span>Panel ADM</span></button>}{session?.user&&<button onClick={logout}><Icon name="logout"/><span>Cerrar sesión</span></button>}</div></section>}
 
       {page==='home'&&<>
-        {isOwner&&<section className="analytics-card">
+        {can('analytics.view')&&<section className="analytics-card">
           <span>ESTADÍSTICAS FBT</span><div className="analytics-grid">
             <div><strong>{events.length}</strong><small>Eventos registrados</small></div>
             <div><strong>{announcements.length}</strong><small>Comunicados recientes</small></div>
