@@ -250,3 +250,5 @@ footer span{float:right;letter-spacing:0}
  .hero-copy h2{font-size:21px}
  .event-art,.event-art img,.art-placeholder{height:170px;min-height:170px}
 }
+
+.admin-quick-actions{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:22px;padding:18px 20px;border:1px solid rgba(69,184,242,.32);border-radius:18px;background:linear-gradient(120deg,rgba(21,36,58,.9),rgba(11,18,32,.85))}.admin-quick-actions>div{display:grid;gap:5px}.admin-quick-actions b{color:#e8f5ff;font-size:1rem}.admin-quick-actions span{color:#9fb4ca;font-size:.9rem}.admin-quick-actions .primary-button{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}.admin-quick-actions .primary-button svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2}@media(max-width:600px){.admin-quick-actions{align-items:stretch;flex-direction:column}.admin-quick-actions .primary-button{width:100%;justify-content:center}}
