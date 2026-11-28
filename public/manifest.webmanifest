@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "Frost Bandits Clan",
+  "short_name": "FBT",
+  "description": "Plataforma oficial de Frost Bandits Clan",
+  "lang": "es-NI",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#07111e",
+  "theme_color": "#0b1a2a",
+  "orientation": "portrait-primary",
+  "icons": [
+    {"src": "/fbt-crest.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}
+  ]
+}
