@@ -89,6 +89,9 @@ export default function App(){
   const [announcementTitle,setAnnouncementTitle]=useState('');
   const [announcementBody,setAnnouncementBody]=useState('');
   const [announcementAudience,setAnnouncementAudience]=useState('all');
+  const [notificationTitle,setNotificationTitle]=useState('Aviso de Frost Bandits Clan');
+  const [notificationBody,setNotificationBody]=useState('');
+  const [notificationAudience,setNotificationAudience]=useState('all');
   const [inviteEmail,setInviteEmail]=useState('');
   const [inviteLink,setInviteLink]=useState('');
   const [loadingMembers,setLoadingMembers]=useState(false);
@@ -288,6 +291,19 @@ export default function App(){
     const {error}=await supabase.rpc(rpc,params);
     if(error)setError(error.message);else{setNotice('Datos del integrante actualizados.');await loadMembers();}
   }
+  async function sendInternalNotice(e){
+    e.preventDefault();
+    if(!can('notifications.manage')||!can('members.view')){setError('Tu cuenta necesita permiso para administrar avisos y consultar destinatarios.');return;}
+    setBusy(true);setError('');setNotice('');
+    const {data:profiles,error:profilesError}=await supabase.from('fbt_profiles').select('user_id,role_key').eq('member_status','active');
+    if(profilesError){setBusy(false);setError(profilesError.message);return;}
+    const recipients=(profiles||[]).filter(p=>notificationAudience==='all'||p.role_key===notificationAudience);
+    if(!recipients.length){setBusy(false);setError('No hay destinatarios activos para este aviso.');return;}
+    const rows=recipients.map(p=>({user_id:p.user_id,notification_type:'announcement',title:notificationTitle.trim(),body:notificationBody.trim(),target_url:'/'}));
+    const {error}=await supabase.from('fbt_notifications').insert(rows);
+    setBusy(false);
+    if(error)setError(error.message);else{setNotificationBody('');setNotice('Aviso enviado dentro de la aplicación a '+recipients.length+' cuentas activas.');}
+  }
   async function createInvite(e){
     e.preventDefault();if(!can('admins.manage'))return;
     setBusy(true);setError('');setInviteLink('');
@@ -305,7 +321,8 @@ export default function App(){
     ['events-admin','Eventos','Crea, edita y organiza la agenda.','events.manage','calendar'],
     ['announcements-admin','Comunicados','Publica avisos para el clan.','announcements.manage','bell'],
     ['members-admin','Miembros','Aprueba cuentas, gestiona rangos y estado.','members.view','users'],
-    ['admins-admin','Equipo ADM','Invita administradores y configura permisos.','admins.manage','shield']
+    ['admins-admin','Equipo ADM','Invita administradores y configura permisos.','admins.manage','shield'],
+    ['notifications-admin','Notificaciones','Envía avisos internos a los miembros.','notifications.manage','bell']
   ].filter(item=>can(item[3]));
   const mainNav=[['home','Inicio','home'],['events','Eventos','calendar'],['calendar','Calendario','calendar']];
   return <div className="app-shell">
@@ -375,6 +392,7 @@ export default function App(){
         {member.role_key!=='OWNER'&&member.user_id!==session?.user?.id&&can('ranks.manage')&&<select aria-label="Rango" value={member.rank_key} onChange={e=>changeMember(member.user_id,'rank_key',e.target.value)}>{ranks.map(rank=><option key={rank.rank_key} value={rank.rank_key}>{rank.rank_name}</option>)}</select>}
         {can('admins.manage')&&member.role_key!=='OWNER'&&member.user_id!==session?.user?.id&&<select aria-label="Rol" value={member.role_key} onChange={e=>changeMember(member.user_id,'role_key',e.target.value)}><option value="MEMBER">Miembro</option><option value="ADM">ADM</option></select>}
       </div></div>):<p className="muted">{loadingMembers?'Cargando miembros…':'No hay miembros disponibles o tu cuenta no tiene acceso al directorio.'}</p>}</section>}
+      {page==='notifications-admin'&&can('notifications.manage')&&<section className="panel form-panel"><span className="eyebrow">CENTRO DE AVISOS</span><h2>Enviar notificación interna</h2><p className="muted">El aviso aparecerá en la bandeja de notificaciones de las cuentas activas seleccionadas. Esto no envía notificaciones push al teléfono todavía.</p><form onSubmit={sendInternalNotice}><label>Título<input required maxLength={100} value={notificationTitle} onChange={e=>setNotificationTitle(e.target.value)}/></label><label>Mensaje<textarea required maxLength={1000} value={notificationBody} onChange={e=>setNotificationBody(e.target.value)} placeholder="Escribe el aviso para el clan…"/></label><label>Destinatarios<select value={notificationAudience} onChange={e=>setNotificationAudience(e.target.value)}><option value="all">Todo el clan activo</option><option value="MEMBER">Miembros</option><option value="ADM">Administradores</option><option value="OWNER">Propietario</option></select></label><button className="primary-button" disabled={busy}>{busy?'Enviando…':'Enviar aviso'}</button></form></section>}
       {page==='admins-admin'&&can('admins.manage')&&<section className="panel form-panel"><span className="eyebrow">CONTROL EXCLUSIVO DEL OWNER</span><h2>Equipo administrativo</h2><form onSubmit={createInvite}><label>Correo del nuevo ADM<input required type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="correo@ejemplo.com"/></label><button className="primary-button" disabled={busy}>{busy?'Generando…':'Crear invitación segura'}</button></form>{inviteLink&&<div className="invite-box"><label>Enlace de invitación<input readOnly value={inviteLink}/></label><button className="outline-button" onClick={()=>navigator.clipboard.writeText(inviteLink).then(()=>setNotice('Invitación copiada.'))}>Copiar enlace</button></div>}<h3 className="subheading">Administradores registrados</h3><button className="outline-button" onClick={loadAdmins} disabled={loadingAdmins}>{loadingAdmins?'Cargando…':'Actualizar equipo'}</button>{adminRoster.map(row=><div className="admin-member" key={row.user_id}><div><b>{row.display_name||row.email}</b><small>{row.email} · {row.role_key} · {row.member_status}</small></div>{row.role_key==='ADM'&&<div className="permission-list">{PERMISSIONS.filter(p=>p[0]!=='admins.manage').map(p=>{const state=(permissionRows[row.user_id]||[]).find(x=>x.permission_key===p[0]);return <label key={p[0]}><input type="checkbox" checked={!!state?.enabled} onChange={e=>changePermission(row.user_id,p[0],e.target.checked)}/>{p[1]}</label>})}</div>}</div>)}</section>}
       <footer>© {new Date().getFullYear()} FROST BANDITS CLAN <span>UNITED BY THE FROST.</span></footer>
     </main>
