@@ -385,7 +385,7 @@ export default function App(){
     const {data,error}=await supabase.rpc('fbt_create_admin_invite',{p_invited_email:inviteEmail.trim().toLowerCase(),p_expires_in_hours:72});
     setBusy(false);
     if(error){setError(error.message);return;}
-    setInviteLink(window.location.origin+'/?invite='+data.token);setInviteEmail('');
+    setInviteLink(AUTH_REDIRECT_URL+'/?invite='+data.token);setInviteEmail('');
   }
   async function changePermission(userId,key,enabled){
     const {error}=await supabase.rpc('fbt_set_user_permission',{p_user_id:userId,p_permission_key:key,p_enabled:enabled});
