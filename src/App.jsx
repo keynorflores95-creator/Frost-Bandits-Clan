@@ -197,7 +197,7 @@ export default function App(){
   useEffect(()=>{if(page==='members-admin')loadMembers()},[page,access]);
   useEffect(()=>{if(page==='admins-admin')loadAdmins()},[page,access]);
   useEffect(()=>{if(page==='events-admin')loadManagedEvents()},[page,access]);
-  useEffect(()=>{if(page==='home'||page==='events'||page==='calendar')loadPublicData()},[page]);
+  useEffect(()=>{if(page==='home'||page==='events'||page==='calendar')loadPublicData()},[page,session]);
 
   async function submitAuth(e){
     e.preventDefault();if(cooldown>0)return;
