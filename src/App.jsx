@@ -240,15 +240,34 @@ export default function App(){
           setNotice('Invitación aceptada. Tu cuenta '+targetUsername+' ya tiene acceso ADM.');
           setShowLogin(false);window.history.replaceState({},'',window.location.pathname);setUsername('');await loadAccount(session.user);setPage('admin');return;
         }
-        const {error:inviteError}=await supabase.rpc('fbt_validate_admin_invite',{p_token:inviteToken,p_email:targetEmail});
-        if(inviteError)throw inviteError;
-        const emailRedirectTo=`${AUTH_REDIRECT_URL}/?invite=${encodeURIComponent(inviteToken)}&invite_username=${encodeURIComponent(targetUsername)}`;
-        const {error}=await supabase.auth.signInWithOtp({
-          email:targetEmail,
-          options:{emailRedirectTo,shouldCreateUser:true,data:{full_name:targetUsername}}
+        if(session?.user && session.user.email?.toLowerCase()!==targetEmail){
+          throw new Error('Hay otra cuenta iniciada en este dispositivo. Cierra esa sesión primero para no mezclar tu cuenta OWNER con la invitación ADM.');
+        }
+        const {data:inviteAccess,error:accessError}=await supabase.functions.invoke('fbt-admin-invite-login',{
+          body:{token:inviteToken,email:targetEmail,username:targetUsername}
         });
-        if(error)throw error;
-        setNotice('¡Listo, '+targetUsername+'! Enviamos un enlace seguro a '+targetEmail+'. Al confirmar el correo volverás a FBT y se activará tu modo ADM.');
+        if(accessError)throw new Error(accessError.message||'No se pudo preparar el acceso ADM.');
+        if(inviteAccess?.error)throw new Error(inviteAccess.error);
+        if(!inviteAccess?.token_hash)throw new Error('No se recibió el acceso seguro. Inténtalo nuevamente.');
+        const {data:verified,error:verifyError}=await supabase.auth.verifyOtp({
+          token_hash:inviteAccess.token_hash,
+          type:'magiclink'
+        });
+        if(verifyError)throw verifyError;
+        const activeUser=verified?.user||verified?.session?.user;
+        if(!activeUser)throw new Error('No se pudo iniciar la sesión ADM.');
+        const {error:acceptError}=await supabase.rpc('fbt_accept_admin_invite_with_username',{
+          p_token:inviteToken,p_username:targetUsername
+        });
+        if(acceptError)throw acceptError;
+        setSession(verified.session);
+        setEmail(targetEmail);
+        setNotice('¡Bienvenido, '+targetUsername+'! Tu acceso ADM está activo. Ya puedes crear y editar eventos.');
+        setShowLogin(false);
+        window.history.replaceState({},'',window.location.pathname);
+        setUsername('');
+        await loadAccount(activeUser);
+        setPage('admin');
       }else if(authMode==='signup'){
         const {data,error}=await supabase.auth.signUp({email:email.trim().toLowerCase(),password,options:{data:{full_name:displayName},emailRedirectTo:AUTH_REDIRECT_URL}});
         if(error)throw error;
@@ -263,9 +282,9 @@ export default function App(){
     }catch(err){
       const message=String(err?.message||'');
       const wait=message.match(/after\s+(\d+)\s+seconds?/i);
-      if(/email rate limit exceeded|over_email_send_rate_limit|rate limit/i.test(message)){
-        setCooldown(3600);
-        setError('Supabase alcanzó el límite temporal de correos. La invitación y el correo son válidos; espera hasta 1 hora para volver a enviar el enlace. Para evitar que vuelva a pasar, hay que configurar un SMTP propio en Supabase.');
+      if(inviteToken && /email rate limit exceeded|over_email_send_rate_limit|rate limit/i.test(message)){
+        setCooldown(0);
+        setError('El acceso ADM ahora no depende del envío de correos. Recarga la invitación e inténtalo nuevamente.');
       }else if(wait){const seconds=Number(wait[1]);setCooldown(seconds);setError('Supabase limitó temporalmente las solicitudes. Espera '+seconds+' segundos antes de volver a intentarlo.');}
       else if(/already registered|user already exists/i.test(message))setError('Este correo ya tiene una cuenta. Puedes usar el mismo enlace de invitación: confirma el correo y entra con el enlace seguro.');
       else setError(message||'No se pudo completar la solicitud.');
