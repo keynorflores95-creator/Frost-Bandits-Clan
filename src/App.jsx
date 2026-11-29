@@ -53,11 +53,13 @@ function EventCard({event,onRsvp,canRsvp,busy,canManualNotify,onManualNotify,man
   const mins = Math.floor((left%3600000)/60000);
   const elapsed=Date.now()-start.getTime();
   const countdown = elapsed>3600000?'Finalizado':elapsed>0?'En curso':days?days+'d '+hours+'h':hours+'h '+mins+'m';
+  const descriptionUrl=(event.description||'').match(/https?:\/\/(?:www\.)?roblox\.com\/[^\s<>"']+/i)?.[0]?.replace(/[),.!?]+$/,'')||'';
+  const displayDescription=(event.description||'Actividad oficial de Frost Bandits Clan.').replace(/https?:\/\/(?:www\.)?roblox\.com\/[^\s<>"']+/i,'').trim();
   let robloxHref='';
-  try{const parsed=new URL(event.roblox_url||'');if(parsed.protocol==='https:'&&/(^|\.)roblox\.com$/i.test(parsed.hostname))robloxHref=parsed.href;}catch{}
+  try{const parsed=new URL(event.roblox_url||descriptionUrl);if(parsed.protocol==='https:'&&/(^|\.)roblox\.com$/i.test(parsed.hostname))robloxHref=parsed.href;}catch{}
   return <article className="event-card">
     <div className="event-art">{event.image_url?<img src={event.image_url} alt={event.title}/>:<div className="art-placeholder"><Icon name="snow"/><b>FBT</b></div>}</div>
-    <div className="event-detail"><span className="event-kicker">EVENTO OFICIAL · FBT</span><h3>{event.title}</h3><p>{event.description||'Actividad oficial de Frost Bandits Clan.'}</p>
+    <div className="event-detail"><span className="event-kicker">EVENTO OFICIAL · FBT</span><h3>{event.title}</h3><p>{displayDescription}</p>
       {event.location&&<small className="event-location">⌖ {event.location}</small>}
       <div className="event-meta"><span><Icon name="calendar"/>{shortDate(event.starts_at)}</span><span><Icon name="clock"/>{clockTime(event.starts_at)}</span></div>
       <div className="event-actions"><span className="countdown">{countdown}</span>{canRsvp&&<button className="small-outline" disabled={busy} onClick={()=>onRsvp(event)}>{busy?'Guardando…':'Me apunto'}</button>}</div>
