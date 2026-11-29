@@ -278,8 +278,10 @@ body{min-width:320px;min-height:100vh;min-height:100svh;height:auto;overflow-x:h
 .notification-entry svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.9}
 @media(max-width:760px){
   .main-content{padding:16px 13px calc(30px + env(safe-area-inset-bottom))}
-  .mobile-top .fbt-logo img{width:48px;height:48px}
-  .hero-orbit .fbt-logo img{width:72px;height:72px}
+  .mobile-top .brand-button{position:absolute;left:50%;top:50%;transform:translate(-50%,4px);z-index:2}
+  .mobile-top .fbt-logo img{width:56px;height:56px}
+  .hero-orbit{width:86px;height:86px;right:12px;bottom:10px}
+  .hero-orbit .fbt-logo img{width:82px;height:82px}
   .snowfall i:nth-child(n+11){display:none}
 }
 
