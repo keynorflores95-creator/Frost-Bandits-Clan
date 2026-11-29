@@ -608,7 +608,7 @@ export default function App(){
             <div><strong>{access?.status==='active'?'Activo':'—'}</strong><small>Estado de propietario</small></div>
           </div><small>Datos reales de la plataforma FBT · no se muestran métricas de visitas que aún no están registradas.</small>
         </section>}
-        <section className="hero-banner"><div className="hero-lines"/><div className="hero-copy"><span>FROST BANDITS CLAN</span><h2>La próxima leyenda<br/>se escribe bajo el hielo.</h2><p>Lealtad · Disciplina · Hermandad</p></div><div className="hero-orbit"><Logo compact/><b>✦</b></div></section>
+        <section className="hero-banner hero-banner-logo-only" aria-label="Frost Bandits Clan"><div className="hero-lines"/><div className="hero-center-emblem"><Logo compact/></div></section>
         {access?.status==='pending'&&<div className="pending-banner"><Icon name="shield"/> Tu cuenta está pendiente de aprobación. Mientras tanto puedes consultar los eventos publicados.</div>}
         {access?.status==='suspended'&&<div className="pending-banner">Tu acceso está suspendido. Contacta al equipo del clan para recibir ayuda.</div>}
         <div className="section-heading"><div><span className="eyebrow">NO TE LO PIERDAS</span><h2>Próximos eventos</h2></div><button className="text-button" onClick={()=>navigate('events')}>Ver todos <b>→</b></button></div>
