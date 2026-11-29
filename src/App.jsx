@@ -338,7 +338,7 @@ export default function App(){
     const isIOS=/iphone|ipad|ipod/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
     const isStandalone=window.matchMedia?.('(display-mode: standalone)').matches||navigator.standalone===true;
     if(isIOS&&!isStandalone){
-      setNotice('Para instalar FBT en iPhone: abre esta dirección en Safari (no desde Chrome ni dentro de otra app), toca Compartir, desliza hacia arriba y elige «Añadir a pantalla de inicio». Activa «Abrir como app web» si aparece y pulsa «Añadir». Después abre FBT desde el nuevo icono.');
+      setNotice('IMPORTANTE: si Safari muestra «Nav. privada», cambia primero a una pestaña normal. Abre FBT en Safari normal, toca el botón Compartir (cuadrado con flecha hacia arriba), desliza el menú y elige «Añadir a pantalla de inicio». Confirma «Añadir» y abre FBT desde el nuevo icono. No uses el menú de pestañas ni mantengas pulsado el botón.');
       return;
     }
     if(installPrompt){installPrompt.prompt();await installPrompt.userChoice;setInstallPrompt(null);return;}
@@ -492,6 +492,10 @@ export default function App(){
     if(error)setError(error.message);else{setNotice('Permiso actualizado.');await loadAdmins();}
   }
 
+  const uaForInstall=navigator.userAgent||'';
+  const isIOSDevice=/iphone|ipad|ipod/i.test(uaForInstall)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const isStandaloneApp=window.matchMedia?.('(display-mode: standalone)').matches||navigator.standalone===true;
+
   const adminCards=[
     ['events-admin','Eventos','Crea, edita y organiza la agenda.','events.manage','calendar'],
     ['announcements-admin','Comunicados','Publica avisos para el clan.','announcements.manage','bell'],
@@ -531,7 +535,7 @@ export default function App(){
       {mobileMenu&&<section className="mobile-menu-panel panel"><span className="eyebrow">NAVEGACIÓN FBT</span><h2>Menú principal</h2><div className="mobile-menu-links">{mainNav.map(([id,label,icon])=><button key={id} onClick={()=>navigate(id)}><Icon name={icon}/><span>{label}</span></button>)}{isAdmin&&<button onClick={()=>navigate('admin')}><Icon name="shield"/><span>Panel ADM</span></button>}{session?.user&&<button onClick={logout}><Icon name="logout"/><span>Cerrar sesión</span></button>}</div></section>}
 
       {page==='home'&&<>
-        {isActive&&<section className="panel push-setup-panel"><div className="panel-title"><Icon name="bell"/><h3>Notificaciones en este dispositivo</h3></div><p className="muted">Actívalas para recibir avisos automáticos de cada evento y las notificaciones manuales del OWNER, incluso cuando no tengas FBT abierto.</p><button className="primary-button" onClick={enablePushNotifications} disabled={pushBusy}>{pushBusy?'Activando…':'Activar notificaciones en este dispositivo'}</button>{pushStatus&&<small className="push-status">{pushStatus}</small>}</section>}
+        {isActive&&<section className="panel push-setup-panel"><div className="panel-title"><Icon name="bell"/><h3>{isIOSDevice&&!isStandaloneApp?'Instala FBT para activar notificaciones':'Notificaciones en este dispositivo'}</h3></div><p className="muted">{isIOSDevice&&!isStandaloneApp?'En iPhone, las notificaciones solo se pueden activar después de añadir FBT a la pantalla de inicio. Si Safari está en «Nav. privada», cambia a una pestaña normal antes de instalar.':'Actívalas para recibir avisos automáticos de cada evento y las notificaciones manuales del OWNER, incluso cuando no tengas FBT abierto.'}</p>{isIOSDevice&&!isStandaloneApp?<button className="primary-button" onClick={installApp}>Cómo instalar FBT en iPhone</button>:<button className="primary-button" onClick={enablePushNotifications} disabled={pushBusy}>{pushBusy?'Activando…':'Activar notificaciones en este dispositivo'}</button>}{pushStatus&&<small className="push-status">{pushStatus}</small>}</section>}
         {can('analytics.view')&&<section className="analytics-card">
           <span>ESTADÍSTICAS FBT</span><div className="analytics-grid">
             <div><strong>{events.length}</strong><small>Eventos registrados</small></div>
