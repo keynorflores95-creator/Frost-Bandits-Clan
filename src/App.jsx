@@ -93,6 +93,7 @@ export default function App(){
   const [eventDate,setEventDate]=useState('');
   const [eventLocation,setEventLocation]=useState('');
   const [eventImage,setEventImage]=useState('');
+  const [eventImageFile,setEventImageFile]=useState(null);
   const [editingEvent,setEditingEvent]=useState(null);
   const [announcementTitle,setAnnouncementTitle]=useState('');
   const [announcementBody,setAnnouncementBody]=useState('');
@@ -362,15 +363,26 @@ export default function App(){
   }
   function startEdit(event){
     setEditingEvent(event);setEventTitle(event.title);setEventDescription(event.description||'');
-    setEventDate(localDateTimeInput(event.starts_at));setEventLocation(event.location||'');setEventImage(event.image_url||'');setPage('events-admin');
+    setEventDate(localDateTimeInput(event.starts_at));setEventLocation(event.location||'');setEventImage(event.image_url||'');setEventImageFile(null);setPage('events-admin');
   }
   function clearEventForm(){
-    setEditingEvent(null);setEventTitle('');setEventDescription('');setEventDate('');setEventLocation('');setEventImage('');
+    setEditingEvent(null);setEventTitle('');setEventDescription('');setEventDate('');setEventLocation('');setEventImage('');setEventImageFile(null);
   }
   async function saveEvent(e){
     e.preventDefault();if(!can('events.manage'))return;
     setBusy(true);setError('');setNotice('');
-    const payload={title:eventTitle.trim(),description:eventDescription.trim(),starts_at:new Date(eventDate).toISOString(),timezone,location:eventLocation.trim()||null,image_url:eventImage.trim()||null,status:'published',updated_by:session.user.id};
+    let finalImageUrl=eventImage.trim()||null;
+    if(eventImageFile){
+      if(!eventImageFile.type.startsWith('image/')){setBusy(false);setError('Selecciona un archivo de imagen válido.');return;}
+      if(eventImageFile.size>5*1024*1024){setBusy(false);setError('La imagen no puede superar 5 MB.');return;}
+      const ext=(eventImageFile.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
+      const path=session.user.id+'/'+crypto.randomUUID()+'.'+ext;
+      const {data:uploaded,error:uploadError}=await supabase.storage.from('fbt-event-images').upload(path,eventImageFile,{cacheControl:'3600',upsert:false,contentType:eventImageFile.type});
+      if(uploadError){setBusy(false);setError('No se pudo subir la imagen: '+niceError(uploadError));return;}
+      const {data:{publicUrl}}=supabase.storage.from('fbt-event-images').getPublicUrl(uploaded.path);
+      finalImageUrl=publicUrl;
+    }
+    const payload={title:eventTitle.trim(),description:eventDescription.trim(),starts_at:new Date(eventDate).toISOString(),timezone,location:eventLocation.trim()||null,image_url:finalImageUrl,status:'published',updated_by:session.user.id};
     const result=editingEvent
       ?await supabase.from('fbt_events').update(payload).eq('id',editingEvent.id)
       :await supabase.from('fbt_events').insert({...payload,created_by:session.user.id});
@@ -491,7 +503,10 @@ export default function App(){
         <label>Nombre del evento<input required value={eventTitle} onChange={e=>setEventTitle(e.target.value)} placeholder="Ej. Torneo Frost Arena"/></label>
         <label>Descripción<textarea required value={eventDescription} onChange={e=>setEventDescription(e.target.value)} placeholder="Detalles de la actividad"/></label>
         <div className="form-row"><label>Fecha y hora<input required type="datetime-local" value={eventDate} onChange={e=>setEventDate(e.target.value)}/></label><label>Ubicación o plataforma<input value={eventLocation} onChange={e=>setEventLocation(e.target.value)} placeholder="Roblox, Discord…"/></label></div>
-        <label>URL de imagen (opcional)<input type="url" value={eventImage} onChange={e=>setEventImage(e.target.value)} placeholder="https://…"/></label>
+        <label>Imagen del evento · desde tu galería<input type="file" accept="image/*" onChange={e=>{const file=e.target.files?.[0]||null;setEventImageFile(file);if(file)setEventImage('');}}/><small>Elige una foto de tu galería o archivos. JPG, PNG, WEBP o GIF · máximo 5 MB.</small></label>
+        {eventImageFile&&<div className="event-image-preview"><img src={URL.createObjectURL(eventImageFile)} alt="Vista previa de la imagen seleccionada"/><button type="button" className="outline-button" onClick={()=>setEventImageFile(null)}>Quitar imagen</button></div>}
+        <label>O pega una URL de imagen (opcional)<input type="url" value={eventImage} onChange={e=>{setEventImage(e.target.value);setEventImageFile(null);}} placeholder="https://…"/></label>
+        {eventImage&&!eventImageFile&&<div className="event-image-preview"><img src={eventImage} alt="Vista previa de imagen"/></div>}
         <div className="form-actions"><button className="primary-button" disabled={busy}>{busy?'Guardando…':editingEvent?'Guardar cambios':'Publicar evento'}</button>{editingEvent&&<button type="button" className="outline-button" onClick={clearEventForm}>Cancelar edición</button>}</div>
       </form><h3 className="subheading">Eventos existentes</h3>{events.map(event=><div className="manage-row" key={event.id}><div><b>{event.title}</b><small>{fmt(event.starts_at)} · {event.status}</small></div><div className="manage-actions"><button className="outline-button" onClick={()=>startEdit(event)}>Editar</button><button className="danger-button" onClick={()=>cancelEvent(event)}>Cancelar</button></div></div>)}</section>}
       {page==='announcements-admin'&&can('announcements.manage')&&<section className="panel form-panel"><span className="eyebrow">COMUNICACIÓN DEL CLAN</span><h2>Publicar comunicado</h2><form onSubmit={saveAnnouncement}><label>Título<input required value={announcementTitle} onChange={e=>setAnnouncementTitle(e.target.value)} placeholder="Aviso importante"/></label><label>Mensaje<textarea required value={announcementBody} onChange={e=>setAnnouncementBody(e.target.value)} placeholder="Escribe el comunicado…"/></label><label>Destinatarios<select value={announcementAudience} onChange={e=>setAnnouncementAudience(e.target.value)}><option value="all">Todo el clan</option><option value="MEMBER">Miembros</option><option value="ADM">Administradores</option><option value="OWNER">Solo propietario</option></select></label><button className="primary-button" disabled={busy}>{busy?'Publicando…':'Publicar comunicado'}</button></form></section>}
