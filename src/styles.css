@@ -278,13 +278,12 @@ body{min-width:320px;min-height:100vh;min-height:100svh;height:auto;overflow-x:h
 .notification-entry svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.9}
 @media(max-width:760px){
   .main-content{padding:16px 13px calc(30px + env(safe-area-inset-bottom))}
-  /* Header emblem stays centered in the top bar. */
-  .mobile-top .brand-button{position:absolute;left:50%;top:50%;transform:translate(-50%,4px);z-index:2;flex:none}
-  .mobile-top .fbt-logo img{width:56px;height:56px}
+  /* Remove the duplicate emblem from the mobile header entirely. */
+  .mobile-top .brand-button{display:none}
   .mobile-top .install-button{margin-left:auto}
-  /* Only the lower emblem inside the hero banner is moved and enlarged. */
-  .hero-orbit{width:94px;height:94px;right:12px;bottom:0}
-  .hero-orbit .fbt-logo img{width:90px;height:90px}
+  /* Keep the single emblem in the hero banner centered in its orbit. */
+  .hero-orbit{width:102px;height:102px;right:12px;bottom:4px}
+  .hero-orbit .fbt-logo img{width:94px;height:94px}
   .snowfall i:nth-child(n+11){display:none}
 }
 
