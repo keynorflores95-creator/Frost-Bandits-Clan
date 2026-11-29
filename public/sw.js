@@ -1,5 +1,5 @@
-const CACHE_NAME = 'fbt-shell-v4';
-const SHELL = ['/', '/manifest.webmanifest', '/fbt-crest.svg', '/apple-touch-icon.svg'];
+const CACHE_NAME = 'fbt-shell-v5';
+const SHELL = ['/', '/manifest.webmanifest', '/fbt-crest.svg', '/apple-touch-icon.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
