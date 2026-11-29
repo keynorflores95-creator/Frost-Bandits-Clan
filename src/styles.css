@@ -278,11 +278,13 @@ body{min-width:320px;min-height:100vh;min-height:100svh;height:auto;overflow-x:h
 .notification-entry svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.9}
 @media(max-width:760px){
   .main-content{padding:16px 13px calc(30px + env(safe-area-inset-bottom))}
-  .mobile-top .brand-button{position:absolute;left:50%;top:50%;transform:translate(-50%,4px);z-index:2}
+  /* Restore the header logo to its original centered flex position. */
+  .mobile-top .brand-button{position:static;left:auto;top:auto;transform:none;z-index:auto;flex:none}
+  .mobile-top .fbt-logo img{width:42px;height:42px}
   .mobile-top .install-button{margin-left:auto}
-  .mobile-top .fbt-logo img{width:56px;height:56px}
-  .hero-orbit{width:86px;height:86px;right:12px;bottom:10px}
-  .hero-orbit .fbt-logo img{width:82px;height:82px}
+  /* Adjust only the emblem inside the hero banner. */
+  .hero-orbit{width:90px;height:90px;right:12px;bottom:4px}
+  .hero-orbit .fbt-logo img{width:86px;height:86px}
   .snowfall i:nth-child(n+11){display:none}
 }
 
