@@ -54,7 +54,7 @@ function EventCard({event,onRsvp,canRsvp,busy,canManualNotify,onManualNotify,man
   const elapsed=Date.now()-start.getTime();
   const countdown = elapsed>3600000?'Finalizado':elapsed>0?'En curso':days?days+'d '+hours+'h':hours+'h '+mins+'m';
   let robloxHref='';
-  try{const parsed=new URL(event.roblox_url||'');if(parsed.protocol==='https:'&&/(^|\\.)roblox\\.com$/i.test(parsed.hostname))robloxHref=parsed.href;}catch{}
+  try{const parsed=new URL(event.roblox_url||'');if(parsed.protocol==='https:'&&/(^|\.)roblox\.com$/i.test(parsed.hostname))robloxHref=parsed.href;}catch{}
   return <article className="event-card">
     <div className="event-art">{event.image_url?<img src={event.image_url} alt={event.title}/>:<div className="art-placeholder"><Icon name="snow"/><b>FBT</b></div>}</div>
     <div className="event-detail"><span className="event-kicker">EVENTO OFICIAL · FBT</span><h3>{event.title}</h3><p>{event.description||'Actividad oficial de Frost Bandits Clan.'}</p>
@@ -419,7 +419,7 @@ export default function App(){
         finalImageUrl=publicUrl;
       }
       const parsedRobloxUrl=eventRobloxUrl.trim();
-      if(parsedRobloxUrl){const u=new URL(parsedRobloxUrl);if(u.protocol!=='https:'||!/(^|\\.)roblox\\.com$/i.test(u.hostname))throw new Error('El enlace debe ser una URL HTTPS válida de roblox.com.');}
+      if(parsedRobloxUrl){const u=new URL(parsedRobloxUrl);if(u.protocol!=='https:'||!/(^|\.)roblox\.com$/i.test(u.hostname))throw new Error('El enlace debe ser una URL HTTPS válida de roblox.com.');}
       const payload={title:eventTitle.trim(),description:eventDescription.trim(),starts_at:parsedStart.toISOString(),timezone,location:eventLocation.trim()||null,roblox_url:parsedRobloxUrl||null,image_url:finalImageUrl,status:'published',updated_by:session.user.id};
       const result=editingEvent
         ?await supabase.from('fbt_events').update(payload).eq('id',editingEvent.id)
