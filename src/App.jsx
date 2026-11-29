@@ -448,9 +448,11 @@ export default function App(){
     if(!window.confirm('¿Eliminar definitivamente la cuenta de '+label+'? Se quitará su acceso FBT y sus datos asociados de miembro. Esta acción no se puede deshacer.'))return;
     setBusy(true);setError('');setNotice('');
     try{
-      const {data,error}=await supabase.functions.invoke('fbt-admin-delete-member',{body:{user_id:member.user_id}});
+      const {data,error}=await supabase.rpc('fbt_delete_member',{p_user_id:member.user_id});
       if(error)throw new Error(error.message||'No se pudo eliminar la cuenta.');
-      if(data?.error)throw new Error(data.error);
+      if(data?.success!==true)throw new Error('El servidor no confirmó la eliminación. Actualiza la lista e inténtalo de nuevo.');
+      setMembers(current=>current.filter(item=>item.user_id!==member.user_id));
+      setAdminRoster(current=>current.filter(item=>item.user_id!==member.user_id));
       setNotice('Cuenta de '+label+' eliminada correctamente.');
       await loadMembers();
       if(page==='admins-admin')await loadAdmins();
