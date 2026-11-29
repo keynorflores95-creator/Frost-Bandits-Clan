@@ -264,12 +264,6 @@ export default function App(){
         if(invitePassword!==invitePasswordConfirm)throw new Error('Las contraseñas no coinciden.');
         if(!/^[a-z0-9_]{3,24}$/.test(targetUsername))throw new Error('El nombre de usuario debe tener entre 3 y 24 caracteres: letras, números o guion bajo.');
         if(!targetEmail)throw new Error('Escribe el correo al que fue enviada la invitación.');
-        if(session?.user?.email?.toLowerCase()===targetEmail&&session.user.email_confirmed_at){
-          const {error:acceptError}=await supabase.rpc('fbt_accept_admin_invite_with_username',{p_token:inviteToken,p_username:targetUsername});
-          if(acceptError)throw acceptError;
-          setNotice('Invitación aceptada. Tu cuenta '+targetUsername+' ya tiene acceso ADM.');
-          setShowLogin(false);window.history.replaceState({},'',window.location.pathname);setUsername('');setInvitePassword('');setInvitePasswordConfirm('');await loadAccount(session.user);setPage('admin');return;
-        }
         if(session?.user && session.user.email?.toLowerCase()!==targetEmail){
           throw new Error('Hay otra cuenta iniciada en este dispositivo. Cierra esa sesión primero para no mezclar tu cuenta OWNER con la invitación ADM.');
         }
