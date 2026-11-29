@@ -457,7 +457,8 @@ export default function App(){
     const isIOS=/iphone|ipad|ipod/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
     const isStandalone=window.matchMedia?.('(display-mode: standalone)').matches||navigator.standalone===true;
     if(isIOS&&!isStandalone){setPushStatus('En iPhone primero instala FBT desde Safari: Compartir → Añadir a pantalla de inicio. Abre el icono instalado y vuelve aquí para activar las notificaciones.');return;}
-    if(isIOS&&(!/OS (1[6-9]|[2-9][0-9])_/i.test(ua))){setPushStatus('Las notificaciones web en iPhone requieren iOS 16.4 o posterior. Actualiza iOS y abre FBT desde la pantalla de inicio.');return;}
+    const iosVersion=ua.match(/OS (\d+)[_.](\d+)/i);
+    if(isIOS&&iosVersion&&(Number(iosVersion[1])<16||(Number(iosVersion[1])===16&&Number(iosVersion[2])<4))){setPushStatus('Las notificaciones web en iPhone requieren iOS 16.4 o posterior. Actualiza iOS y abre FBT desde la pantalla de inicio.');return;}
     if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){
       setPushStatus('Este navegador no permite notificaciones push aquí. En iPhone, instala FBT desde Safari con «Añadir a pantalla de inicio» y abre la aplicación instalada.');return;
     }
