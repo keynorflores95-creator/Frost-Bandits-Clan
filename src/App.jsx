@@ -17,6 +17,7 @@ const PERMISSIONS = [
 const fmt = (value, options) => new Intl.DateTimeFormat('es-NI', options || {dateStyle:'medium',timeStyle:'short'}).format(new Date(value));
 const shortDate = value => fmt(value,{weekday:'short',day:'numeric',month:'short'});
 const clockTime = value => fmt(value,{hour:'numeric',minute:'2-digit',hourCycle:'h12'});
+const localDateTimeInput = value => {const d=new Date(value);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
 const niceError = error => error?.message || 'Ocurrió un error inesperado. Inténtalo de nuevo.';
 const AUTH_REDIRECT_URL = 'https://frost-bandits-clan-app.vercel.app';
 function Snowfall(){
@@ -111,7 +112,9 @@ export default function App(){
   const isOwner=access?.role==='OWNER';
   const isAdmin=isActive&&(isOwner||access?.role==='ADM');
   const can=key=>isActive&&(isOwner||permissionSet.has(key));
-  const upcoming=useMemo(()=>events.filter(e=>e.status==='published'&&new Date(e.starts_at).getTime()+3600000>Date.now()).sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at)),[events,clock]);
+  const publishedEvents=useMemo(()=>events.filter(e=>e.status==='published').sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at)),[events]);
+  const upcoming=useMemo(()=>publishedEvents.filter(e=>new Date(e.starts_at).getTime()+3600000>Date.now()),[publishedEvents,clock]);
+  const pastEvents=useMemo(()=>publishedEvents.filter(e=>new Date(e.starts_at).getTime()+3600000<=Date.now()).sort((a,b)=>new Date(b.starts_at)-new Date(a.starts_at)),[publishedEvents,clock]);
 
   async function loadAccount(user){
     if(!user||!supabase){setProfile(null);setAccess(null);return null;}
@@ -359,7 +362,7 @@ export default function App(){
   }
   function startEdit(event){
     setEditingEvent(event);setEventTitle(event.title);setEventDescription(event.description||'');
-    setEventDate(new Date(event.starts_at).toISOString().slice(0,16));setEventLocation(event.location||'');setEventImage(event.image_url||'');setPage('events-admin');
+    setEventDate(localDateTimeInput(event.starts_at));setEventLocation(event.location||'');setEventImage(event.image_url||'');setPage('events-admin');
   }
   function clearEventForm(){
     setEditingEvent(null);setEventTitle('');setEventDescription('');setEventDate('');setEventLocation('');setEventImage('');
@@ -473,14 +476,15 @@ export default function App(){
         {access?.status==='pending'&&<div className="pending-banner"><Icon name="shield"/> Tu cuenta está pendiente de aprobación. Mientras tanto puedes consultar los eventos publicados.</div>}
         {access?.status==='suspended'&&<div className="pending-banner">Tu acceso está suspendido. Contacta al equipo del clan para recibir ayuda.</div>}
         <div className="section-heading"><div><span className="eyebrow">NO TE LO PIERDAS</span><h2>Próximos eventos</h2></div><button className="text-button" onClick={()=>navigate('events')}>Ver todos <b>→</b></button></div>
-        {dataLoading?<div className="empty-state"><Icon name="snow"/><h3>Preparando la agenda…</h3></div>:upcoming.length?<div className="events-list">{upcoming.slice(0,4).map(event=><EventCard key={event.id} event={event} canRsvp={isActive} busy={rsvpBusy===event.id} onRsvp={rsvp}/>)}</div>:<div className="empty-state"><Icon name="calendar"/><h3>Aún no hay eventos publicados</h3><p>Cuando el equipo FBT programe una actividad, aparecerá aquí.</p></div>}
+        {dataLoading?<div className="empty-state"><Icon name="snow"/><h3>Preparando la agenda…</h3></div>:upcoming.length?<div className="events-list">{upcoming.slice(0,4).map(event=><EventCard key={event.id} event={event} canRsvp={isActive} busy={rsvpBusy===event.id} onRsvp={rsvp}/>)}</div>:<div className="empty-state"><Icon name="calendar"/><h3>Aún no hay próximos eventos</h3><p>Cuando el equipo FBT programe una nueva actividad, aparecerá aquí.</p></div>}
+        {pastEvents.length>0&&<section className="past-events-section"><div className="section-heading"><div><span className="eyebrow">HISTORIAL DEL CLAN</span><h2>Eventos anteriores</h2></div></div><div className="events-list">{pastEvents.slice(0,3).map(event=><EventCard key={event.id} event={event} canRsvp={false}/>)}</div></section>}
         <div className="bottom-grid">
           <section className="panel"><div className="panel-title"><Icon name="bell"/><h3>Noticias del clan</h3></div>{announcements.length?announcements.slice(0,3).map(a=><article className="announcement-mini" key={a.id}><b>{a.title}</b><p>{a.body}</p><small>{fmt(a.published_at||a.created_at)}</small></article>):<p className="muted">Los comunicados oficiales aparecerán aquí.</p>}</section>
           <section className="panel"><div className="panel-title"><Icon name="snow"/><h3>Información del clan</h3></div><p className="muted">Frost Bandits Clan es una comunidad unida por la estrategia, la lealtad y el espíritu de equipo. Consulta la agenda para no perderte ninguna actividad.</p><div className="timezone-pill"><Icon name="clock"/> Zona detectada: <b>{timezone}</b></div></section>
           <section className="panel feature-panel"><span className="eyebrow">UNITED BY THE FROST</span><h3>Una manada.<br/>Una sola fuerza.</h3><p>Nos vemos en el próximo evento.</p></section>
         </div>
       </>}
-      {page==='events'&&<><div className="section-heading"><div><span className="eyebrow">AGENDA FBT</span><h2>Todos los eventos</h2></div><span className="muted">{upcoming.length} próximos</span></div>{upcoming.length?<div className="events-list">{upcoming.map(event=><EventCard key={event.id} event={event} canRsvp={isActive} busy={rsvpBusy===event.id} onRsvp={rsvp}/>)}</div>:<div className="empty-state"><Icon name="calendar"/><h3>No hay eventos próximos</h3><p>Vuelve pronto para consultar las nuevas actividades.</p></div>}</>}
+      {page==='events'&&<><div className="section-heading"><div><span className="eyebrow">AGENDA FBT</span><h2>Todos los eventos</h2></div><span className="muted">{upcoming.length} próximos · {pastEvents.length} anteriores</span></div>{upcoming.length>0&&<><h3 className="subheading">Próximos eventos</h3><div className="events-list">{upcoming.map(event=><EventCard key={event.id} event={event} canRsvp={isActive} busy={rsvpBusy===event.id} onRsvp={rsvp}/>)}</div></>}{pastEvents.length>0&&<><h3 className="subheading">Eventos anteriores</h3><div className="events-list">{pastEvents.map(event=><EventCard key={event.id} event={event} canRsvp={false}/>)}</div></>}{upcoming.length===0&&pastEvents.length===0&&<div className="empty-state"><Icon name="calendar"/><h3>No hay eventos publicados</h3><p>Vuelve pronto para consultar las nuevas actividades.</p></div>}</>}
       {page==='calendar'&&<section className="panel calendar-panel"><div className="section-heading"><div><span className="eyebrow">VISTA MENSUAL</span><h2>{fmt(clock,{month:'long',year:'numeric'})}</h2></div></div><div className="calendar-grid">{['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'].map(day=><b key={day}>{day}</b>)}{Array.from({length:new Date(clock.getFullYear(),clock.getMonth(),1).getDay()},(_,i)=><span key={'empty-'+i}/>)}{Array.from({length:new Date(clock.getFullYear(),clock.getMonth()+1,0).getDate()},(_,i)=>{const n=i+1;const dayEvents=upcoming.filter(e=>{const d=new Date(e.starts_at);return d.getFullYear()===clock.getFullYear()&&d.getMonth()===clock.getMonth()&&d.getDate()===n});return <div key={n} className={'calendar-day '+(n===clock.getDate()?'today':'')}><span>{n}</span>{dayEvents.map(e=><small key={e.id} title={e.title}>{e.title}</small>)}</div>})}</div></section>}
       {page==='admin'&&<section className="admin-welcome"><span className="eyebrow">ACCESO AUTORIZADO</span><h2>Panel de administración</h2><p>Bienvenido, {profile?.display_name||session?.user?.email}. Tus herramientas dependen de los permisos asignados.</p>{isAdmin?<><div className="admin-grid">{adminCards.map(item=><button className="admin-card" key={item[0]} onClick={()=>navigate(item[0])}><Icon name={item[4]}/><b>{item[1]}</b><span>{item[2]}</span><em>Abrir panel →</em></button>)}</div>{can('events.manage')&&<div className="admin-quick-actions"><div><b>Agenda del clan</b><span>Publica una nueva actividad o administra las existentes.</span></div><button className="primary-button" onClick={()=>{clearEventForm();navigate('events-admin')}}><Icon name="plus"/> Crear evento</button></div>}</>:<div className="empty-state"><h3>Acceso restringido</h3><p>Tu cuenta no tiene permisos para el modo administrativo.</p><button className="outline-button" onClick={openAdmin}>Actualizar mis permisos</button></div>}</section>}
       {page==='events-admin'&&can('events.manage')&&<section className="panel form-panel"><span className="eyebrow">GESTIÓN DE AGENDA</span><h2>{editingEvent?'Editar evento':'Publicar nuevo evento'}</h2><form onSubmit={saveEvent}>
