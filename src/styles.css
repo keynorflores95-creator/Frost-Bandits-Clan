@@ -252,3 +252,10 @@ footer span{float:right;letter-spacing:0}
 }
 
 .admin-quick-actions{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:22px;padding:18px 20px;border:1px solid rgba(69,184,242,.32);border-radius:18px;background:linear-gradient(120deg,rgba(21,36,58,.9),rgba(11,18,32,.85))}.admin-quick-actions>div{display:grid;gap:5px}.admin-quick-actions b{color:#e8f5ff;font-size:1rem}.admin-quick-actions span{color:#9fb4ca;font-size:.9rem}.admin-quick-actions .primary-button{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}.admin-quick-actions .primary-button svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2}@media(max-width:600px){.admin-quick-actions{align-items:stretch;flex-direction:column}.admin-quick-actions .primary-button{width:100%;justify-content:center}}
+
+
+.event-image-preview{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:4px 0 12px;padding:12px;border:1px solid #315b78;border-radius:12px;background:#091827}
+.event-image-preview img{display:block;width:min(100%,320px);max-height:210px;object-fit:cover;border-radius:9px;border:1px solid #345a75}
+.form-panel input[type=file]{padding:10px;background:#0a1a29;border:1px dashed #47718d;color:#c8e8fa}
+.form-panel label small{font-size:10px;line-height:1.5;color:#83a6bf}
+@media(max-width:760px){.event-image-preview{align-items:stretch;flex-direction:column}.event-image-preview img{width:100%;max-height:230px}.event-image-preview .outline-button{width:100%}}
