@@ -308,3 +308,49 @@ body{min-width:320px;min-height:100vh;min-height:100svh;height:auto;overflow-x:h
  .hero-banner-logo-only{min-height:330px}
  .hero-banner-logo-only .hero-center-emblem .fbt-logo img{width:min(76vw,300px);height:min(76vw,300px)}
 }
+
+
+/* Owner-managed square brand image/video: preserve the exact hero emblem frame. */
+.hero-banner-logo-only .hero-center-emblem .brand-media-square{
+  display:block;
+  width:min(44vw,290px);
+  height:min(44vw,290px);
+  aspect-ratio:1/1;
+  object-fit:cover;
+  border-radius:16px;
+  border:1px solid rgba(141,218,255,.42);
+  box-shadow:0 0 22px #45b8f277;
+  background:#07111e;
+}
+.brand-media-preview{
+  width:min(100%,280px);
+  aspect-ratio:1/1;
+  display:grid;
+  place-items:center;
+  overflow:hidden;
+  margin:8px 0 18px;
+  border:1px solid #3b6985;
+  border-radius:15px;
+  background:#07111e;
+  box-shadow:0 10px 30px #0005;
+}
+.brand-media-preview img,.brand-media-preview video{
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+}
+.brand-admin-panel .brand-media-preview .fbt-logo{flex-direction:column;text-align:center}
+.brand-admin-panel .brand-media-preview .fbt-logo span{display:none}
+@media(max-width:760px){
+  .hero-banner-logo-only .hero-center-emblem .brand-media-square{
+    width:min(78vw,330px);
+    height:min(78vw,330px);
+  }
+}
+@media(max-width:390px){
+  .hero-banner-logo-only .hero-center-emblem .brand-media-square{
+    width:min(76vw,300px);
+    height:min(76vw,300px);
+  }
+}
