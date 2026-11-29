@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fbt-shell-v5';
+const CACHE_NAME = 'fbt-shell-v6';
 const SHELL = ['/', '/manifest.webmanifest', '/fbt-crest.svg', '/apple-touch-icon.png'];
 
 self.addEventListener('install', event => {
@@ -26,8 +26,8 @@ self.addEventListener('push', event => {
   const title = data.title || 'Frost Bandits Clan';
   const options = {
     body: data.body || 'Tienes una nueva notificación del clan.',
-    icon: '/fbt-crest.svg',
-    badge: '/fbt-crest.svg',
+    icon: '/apple-touch-icon.png',
+    badge: '/apple-touch-icon.png',
     tag: data.tag || 'fbt-notification',
     renotify: false,
     data: { url: data.url || '/' },
