@@ -270,8 +270,8 @@ footer span{float:right;letter-spacing:0}
 
 /* iOS standalone: keep the document vertically scrollable with native touch momentum. */
 html,body,#root{min-height:100%;height:auto}
-html{overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}
-body{min-height:100svh;overflow:visible;-webkit-overflow-scrolling:touch}
+html{overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;scroll-behavior:auto}
+body{min-height:100svh;overflow:visible;-webkit-overflow-scrolling:touch;overscroll-behavior-y:auto}
 #root,.app-shell{min-height:100svh;height:auto;overflow:visible}
 .main-content{height:auto;min-height:100svh;overflow:visible}
 .fbt-logo span{display:none}
