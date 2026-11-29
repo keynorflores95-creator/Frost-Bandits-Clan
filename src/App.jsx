@@ -108,6 +108,7 @@ export default function App(){
   const [notificationAudience,setNotificationAudience]=useState('all');
   const [pushBusy,setPushBusy]=useState(false);
   const [pushStatus,setPushStatus]=useState('');
+  const [pushRegistered,setPushRegistered]=useState(false);
   const [inviteEmail,setInviteEmail]=useState('');
   const [inviteLink,setInviteLink]=useState('');
   const [loadingMembers,setLoadingMembers]=useState(false);
@@ -232,6 +233,23 @@ export default function App(){
   useEffect(()=>{if(page==='admins-admin')loadAdmins()},[page,access]);
   useEffect(()=>{if(page==='events-admin')loadManagedEvents()},[page,access]);
   useEffect(()=>{if(page==='home'||page==='events'||page==='calendar')loadPublicData()},[page,session]);
+  useEffect(()=>{
+    let cancelled=false;
+    const verifyPushRegistration=async()=>{
+      setPushRegistered(false);
+      const userId=session?.user?.id;
+      if(!userId||!isActive||!('serviceWorker' in navigator)||!('Notification' in window)||Notification.permission!=='granted')return;
+      try{
+        const registration=await navigator.serviceWorker.ready;
+        const subscription=await registration.pushManager.getSubscription();
+        if(!subscription||cancelled)return;
+        const {data,error}=await supabase.from('fbt_push_subscriptions').select('endpoint').eq('user_id',userId).eq('endpoint',subscription.endpoint).maybeSingle();
+        if(!cancelled)setPushRegistered(!error&&!!data);
+      }catch{if(!cancelled)setPushRegistered(false);}
+    };
+    verifyPushRegistration();
+    return()=>{cancelled=true;};
+  },[session?.user?.id,isActive]);
 
   async function submitAuth(e){
     e.preventDefault();if(cooldown>0)return;
@@ -475,7 +493,7 @@ export default function App(){
       if(subError)throw subError;
       const {error:prefError}=await supabase.from('fbt_notification_preferences').upsert({user_id:session.user.id,push_enabled:true,timezone},{onConflict:'user_id'});
       if(prefError)throw prefError;
-      setPushStatus('¡Este dispositivo quedó registrado! Recibirás los avisos de eventos y las notificaciones manuales del OWNER.');
+      setPushRegistered(true);setPushStatus('');
     }catch(err){setPushStatus(niceError(err));}
     finally{setPushBusy(false);}
   }
@@ -535,7 +553,7 @@ export default function App(){
       {mobileMenu&&<section className="mobile-menu-panel panel"><span className="eyebrow">NAVEGACIÓN FBT</span><h2>Menú principal</h2><div className="mobile-menu-links">{mainNav.map(([id,label,icon])=><button key={id} onClick={()=>navigate(id)}><Icon name={icon}/><span>{label}</span></button>)}{isAdmin&&<button onClick={()=>navigate('admin')}><Icon name="shield"/><span>Panel ADM</span></button>}{session?.user&&<button onClick={logout}><Icon name="logout"/><span>Cerrar sesión</span></button>}</div></section>}
 
       {page==='home'&&<>
-        {isActive&&<section id="push-setup-panel" className="panel push-setup-panel"><div className="panel-title"><Icon name="bell"/><h3>{isIOSDevice&&!isStandaloneApp?'Instala FBT para activar notificaciones':'Notificaciones en este dispositivo'}</h3></div><p className="muted">{isIOSDevice&&!isStandaloneApp?'En iPhone, las notificaciones solo se pueden activar después de añadir FBT a la pantalla de inicio. Si Safari está en «Nav. privada», cambia a una pestaña normal antes de instalar.':'Actívalas para recibir avisos automáticos de cada evento y las notificaciones manuales del OWNER, incluso cuando no tengas FBT abierto.'}</p>{isIOSDevice&&!isStandaloneApp?<button className="primary-button" onClick={installApp}>Cómo instalar FBT en iPhone</button>:<button className="primary-button" onClick={enablePushNotifications} disabled={pushBusy}>{pushBusy?'Activando…':'Activar notificaciones en este dispositivo'}</button>}{pushStatus&&<small className="push-status">{pushStatus}</small>}</section>}
+        {isActive&&!pushRegistered&&<section id="push-setup-panel" className="panel push-setup-panel"><div className="panel-title"><Icon name="bell"/><h3>{isIOSDevice&&!isStandaloneApp?'Instala FBT para activar notificaciones':'Notificaciones en este dispositivo'}</h3></div><p className="muted">{isIOSDevice&&!isStandaloneApp?'En iPhone, las notificaciones solo se pueden activar después de añadir FBT a la pantalla de inicio. Si Safari está en «Nav. privada», cambia a una pestaña normal antes de instalar.':'Actívalas para recibir avisos automáticos de cada evento y las notificaciones manuales del OWNER, incluso cuando no tengas FBT abierto.'}</p>{isIOSDevice&&!isStandaloneApp?<button className="primary-button" onClick={installApp}>Cómo instalar FBT en iPhone</button>:<button className="primary-button" onClick={enablePushNotifications} disabled={pushBusy}>{pushBusy?'Activando…':'Activar notificaciones en este dispositivo'}</button>}{pushStatus&&<small className="push-status">{pushStatus}</small>}</section>}
         {can('analytics.view')&&<section className="analytics-card">
           <span>ESTADÍSTICAS FBT</span><div className="analytics-grid">
             <div><strong>{events.length}</strong><small>Eventos registrados</small></div>
@@ -580,7 +598,6 @@ export default function App(){
       {page==='admins-admin'&&can('admins.manage')&&<section className="panel form-panel"><span className="eyebrow">CONTROL EXCLUSIVO DEL OWNER</span><h2>Equipo administrativo</h2><form onSubmit={createInvite}><label>Correo del nuevo ADM<input required type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="correo@ejemplo.com"/></label><button className="primary-button" disabled={busy}>{busy?'Generando…':'Crear invitación segura'}</button></form>{inviteLink&&<div className="invite-box"><label>Enlace de invitación<input readOnly value={inviteLink}/></label><button className="outline-button" onClick={()=>navigator.clipboard.writeText(inviteLink).then(()=>setNotice('Invitación copiada.'))}>Copiar enlace</button></div>}<h3 className="subheading">Administradores registrados</h3><button className="outline-button" onClick={loadAdmins} disabled={loadingAdmins}>{loadingAdmins?'Cargando…':'Actualizar equipo'}</button>{adminRoster.map(row=><div className="admin-member" key={row.user_id}><div><b>{row.display_name||row.email}</b><small>{row.email} · {row.role_key} · {row.member_status}</small></div>{row.role_key==='ADM'&&<div className="permission-list">{PERMISSIONS.filter(p=>p[0]!=='admins.manage').map(p=>{const state=(permissionRows[row.user_id]||[]).find(x=>x.permission_key===p[0]);return <label key={p[0]}><input type="checkbox" checked={!!state?.enabled} onChange={e=>changePermission(row.user_id,p[0],e.target.checked)}/>{p[1]}</label>})}</div>}</div>)}</section>}
       <footer>© {new Date().getFullYear()} FROST BANDITS CLAN <span>UNITED BY THE FROST.</span></footer>
     </main>
-    {isActive&&page==='home'&&<button type="button" className="mobile-push-shortcut" onClick={()=>{if(isIOSDevice&&!isStandaloneApp){installApp();return;}enablePushNotifications();}} disabled={pushBusy}><Icon name="bell"/><span>{pushBusy?'Activando…':isIOSDevice&&!isStandaloneApp?'Instalar FBT':'Activar notificaciones'}</span></button>}
     {showLogin&&<div className="modal-backdrop" onClick={()=>{if(!recoveryMode)setShowLogin(false)}}><section className="login-modal" onClick={e=>e.stopPropagation()}><button className="close-modal" onClick={()=>{setShowLogin(false);setRecoveryMode(false)}}>×</button><Logo/><span className="eyebrow">{recoveryMode?'RECUPERACIÓN SEGURA':inviteToken?'INVITACIÓN ADMINISTRATIVA':authMode==='signup'?'REGISTRO DE MIEMBRO':'ACCESO DE CLAN'}</span><h2>{recoveryMode?'Crea tu nueva contraseña':inviteToken?'Ingresar al modo ADM':authMode==='signup'?'Únete a Frost Bandits':'Acceso administrativo'}</h2><p>{recoveryMode?'El enlace fue validado. Escribe y confirma tu nueva contraseña para recuperar el acceso.':inviteToken?'Escribe tu nombre de usuario y el correo autorizado para esta invitación. Pulsa Ingresar y el enlace privado activará tu acceso ADM sin enviarte a otra página ni pedirte contraseña.':authMode==='signup'?'Crea tu cuenta para entrar a la comunidad. La aprobación corresponde al OWNER.':'El modo ADM está reservado a cuentas autorizadas.'}</p>{recoveryMode?<form onSubmit={saveNewPassword}><label>Nueva contraseña<input required type="password" minLength={8} autoComplete="new-password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="Mínimo 8 caracteres"/></label><label>Confirmar contraseña<input required type="password" minLength={8} autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Repite la contraseña"/></label><button className="primary-button" disabled={busy}>{busy?'Guardando…':'Guardar nueva contraseña'}</button></form>:<><form onSubmit={submitAuth}>{inviteToken?<label>Nombre de usuario<input required minLength={3} maxLength={24} pattern="[A-Za-z0-9_]{3,24}" autoComplete="username" value={username} onChange={e=>setUsername(e.target.value.toLowerCase())} placeholder="Ej. Frost_King"/><small>3–24 caracteres: letras, números y guion bajo. Si está ocupado, podrás elegir otro.</small></label>:authMode==='signup'&&<label>Nombre visible<input required maxLength={80} value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="Escribe tu nombre"/></label>}<label>Correo electrónico<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="correo@ejemplo.com" autoComplete="email"/></label>{!inviteToken&&<label>Contraseña<input required type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Tu contraseña" autoComplete={authMode==='signup'?'new-password':'current-password'}/></label>}<button className="primary-button" disabled={busy||cooldown>0}>{busy?'Procesando…':cooldown>0?'Espera '+cooldown+'s':inviteToken?'Ingresar':authMode==='signup'?'Crear cuenta':'Iniciar sesión'}</button></form>{!inviteToken&&authMode==='login'&&<button className="forgot-link" disabled={busy||cooldown>0} onClick={requestPasswordReset}>{cooldown>0?'Espera '+cooldown+'s para volver a solicitar':'Olvidé mi contraseña'}</button>}{!inviteToken&&<button className="switch-auth" onClick={()=>{setAuthMode(authMode==='login'?'signup':'login');setError('');setNotice('')}}>{authMode==='login'?'¿Nuevo en FBT? Crear cuenta':'Ya tengo cuenta · Iniciar sesión'}</button>}</>}</section></div>}
   </div>;
 }
