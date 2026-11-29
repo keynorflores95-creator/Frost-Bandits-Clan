@@ -48,7 +48,8 @@ function EventCard({event,onRsvp,canRsvp,busy}){
   const days = Math.floor(left/86400000);
   const hours = Math.floor((left%86400000)/3600000);
   const mins = Math.floor((left%3600000)/60000);
-  const countdown = start.getTime()<Date.now()?'En curso':days?days+'d '+hours+'h':hours+'h '+mins+'m';
+  const elapsed=Date.now()-start.getTime();
+  const countdown = elapsed>3600000?'Finalizado':elapsed>0?'En curso':days?days+'d '+hours+'h':hours+'h '+mins+'m';
   return <article className="event-card">
     <div className="event-art">{event.image_url?<img src={event.image_url} alt={event.title}/>:<div className="art-placeholder"><Icon name="snow"/><b>FBT</b></div>}</div>
     <div className="event-detail"><span className="event-kicker">EVENTO OFICIAL · FBT</span><h3>{event.title}</h3><p>{event.description||'Actividad oficial de Frost Bandits Clan.'}</p>
@@ -94,6 +95,7 @@ export default function App(){
   const [eventLocation,setEventLocation]=useState('');
   const [eventImage,setEventImage]=useState('');
   const [eventImageFile,setEventImageFile]=useState(null);
+  const [eventImagePreview,setEventImagePreview]=useState('');
   const [editingEvent,setEditingEvent]=useState(null);
   const [announcementTitle,setAnnouncementTitle]=useState('');
   const [announcementBody,setAnnouncementBody]=useState('');
@@ -205,6 +207,12 @@ export default function App(){
   useEffect(()=>{const id=setInterval(()=>setClock(new Date()),1000);return()=>clearInterval(id)},[]);
   useEffect(()=>{if(cooldown<=0)return;const id=setInterval(()=>setCooldown(v=>Math.max(0,v-1)),1000);return()=>clearInterval(id)},[cooldown]);
   useEffect(()=>{
+    if(!eventImageFile){setEventImagePreview('');return;}
+    const previewUrl=URL.createObjectURL(eventImageFile);
+    setEventImagePreview(previewUrl);
+    return()=>URL.revokeObjectURL(previewUrl);
+  },[eventImageFile]);
+  useEffect(()=>{
     if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
     const handler=e=>{e.preventDefault();setInstallPrompt(e)};
     window.addEventListener('beforeinstallprompt',handler);
@@ -213,17 +221,6 @@ export default function App(){
   useEffect(()=>{
     if(inviteToken){setShowLogin(true);setAuthMode('login');}
   },[inviteToken]);
-  useEffect(()=>{
-    if(!session?.user||!inviteToken)return;
-    let live=true;
-    if(!username.trim())return;
-    supabase.rpc('fbt_accept_admin_invite_with_username',{p_token:inviteToken,p_username:username.trim()}).then(({error})=>{
-      if(!live)return;
-      if(error)setNotice('La invitación aún no pudo activarse: '+error.message);
-      else{setNotice('¡Bienvenido! Tu acceso ADM está activo. Ya puedes publicar y editar eventos.');setShowLogin(false);window.history.replaceState({},'',window.location.pathname);setUsername('');loadAccount(session.user).then(()=>setPage('admin'));}
-    });
-    return()=>{live=false;};
-  },[session,inviteToken,username]);
   useEffect(()=>{if(page==='members-admin')loadMembers()},[page,access]);
   useEffect(()=>{if(page==='admins-admin')loadAdmins()},[page,access]);
   useEffect(()=>{if(page==='events-admin')loadManagedEvents()},[page,access]);
@@ -369,27 +366,36 @@ export default function App(){
     setEditingEvent(null);setEventTitle('');setEventDescription('');setEventDate('');setEventLocation('');setEventImage('');setEventImageFile(null);
   }
   async function saveEvent(e){
-    e.preventDefault();if(!can('events.manage'))return;
+    e.preventDefault();
+    if(!can('events.manage'))return;
+    const parsedStart=new Date(eventDate);
+    if(!eventDate||Number.isNaN(parsedStart.getTime())){setError('Selecciona una fecha y hora válidas para el evento.');return;}
     setBusy(true);setError('');setNotice('');
-    let finalImageUrl=eventImage.trim()||null;
-    if(eventImageFile){
-      if(!eventImageFile.type.startsWith('image/')){setBusy(false);setError('Selecciona un archivo de imagen válido.');return;}
-      if(eventImageFile.size>5*1024*1024){setBusy(false);setError('La imagen no puede superar 5 MB.');return;}
-      const ext=(eventImageFile.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
-      const path=session.user.id+'/'+crypto.randomUUID()+'.'+ext;
-      const {data:uploaded,error:uploadError}=await supabase.storage.from('fbt-event-images').upload(path,eventImageFile,{cacheControl:'3600',upsert:false,contentType:eventImageFile.type});
-      if(uploadError){setBusy(false);setError('No se pudo subir la imagen: '+niceError(uploadError));return;}
-      const {data:{publicUrl}}=supabase.storage.from('fbt-event-images').getPublicUrl(uploaded.path);
-      finalImageUrl=publicUrl;
-    }
-    const payload={title:eventTitle.trim(),description:eventDescription.trim(),starts_at:new Date(eventDate).toISOString(),timezone,location:eventLocation.trim()||null,image_url:finalImageUrl,status:'published',updated_by:session.user.id};
-    const result=editingEvent
-      ?await supabase.from('fbt_events').update(payload).eq('id',editingEvent.id)
-      :await supabase.from('fbt_events').insert({...payload,created_by:session.user.id});
-    setBusy(false);
-    if(result.error){setError(result.error.message);return;}
-    setNotice(editingEvent?'Evento actualizado.':'Evento publicado.');
-    clearEventForm();await loadManagedEvents();await loadPublicData();
+    try{
+      let finalImageUrl=eventImage.trim()||null;
+      if(eventImageFile){
+        const ext=(eventImageFile.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
+        const mimeByExt={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',avif:'image/avif',heic:'image/heic',heif:'image/heif'};
+        const contentType=eventImageFile.type||mimeByExt[ext];
+        if(!contentType||!contentType.startsWith('image/')||!mimeByExt[ext])throw new Error('Selecciona una imagen compatible (JPG, PNG, WEBP, GIF, AVIF o HEIC).');
+        if(eventImageFile.size>10*1024*1024)throw new Error('La imagen no puede superar 10 MB.');
+        const path=session.user.id+'/'+crypto.randomUUID()+'.'+ext;
+        const {data:uploaded,error:uploadError}=await supabase.storage.from('fbt-event-images').upload(path,eventImageFile,{cacheControl:'3600',upsert:false,contentType});
+        if(uploadError)throw new Error('No se pudo subir la imagen: '+niceError(uploadError));
+        const {data:{publicUrl}}=supabase.storage.from('fbt-event-images').getPublicUrl(uploaded.path);
+        finalImageUrl=publicUrl;
+      }
+      const payload={title:eventTitle.trim(),description:eventDescription.trim(),starts_at:parsedStart.toISOString(),timezone,location:eventLocation.trim()||null,image_url:finalImageUrl,status:'published',updated_by:session.user.id};
+      const result=editingEvent
+        ?await supabase.from('fbt_events').update(payload).eq('id',editingEvent.id)
+        :await supabase.from('fbt_events').insert({...payload,created_by:session.user.id});
+      if(result.error)throw result.error;
+      setNotice(editingEvent?'Evento actualizado.':'Evento publicado.');
+      clearEventForm();
+      await loadManagedEvents();
+      await loadPublicData();
+    }catch(err){setError(niceError(err));}
+    finally{setBusy(false);}
   }
   async function cancelEvent(event){
     if(!can('events.manage'))return;
@@ -497,14 +503,14 @@ export default function App(){
         </div>
       </>}
       {page==='events'&&<><div className="section-heading"><div><span className="eyebrow">AGENDA FBT</span><h2>Todos los eventos</h2></div><span className="muted">{upcoming.length} próximos · {pastEvents.length} anteriores</span></div>{upcoming.length>0&&<><h3 className="subheading">Próximos eventos</h3><div className="events-list">{upcoming.map(event=><EventCard key={event.id} event={event} canRsvp={isActive} busy={rsvpBusy===event.id} onRsvp={rsvp}/>)}</div></>}{pastEvents.length>0&&<><h3 className="subheading">Eventos anteriores</h3><div className="events-list">{pastEvents.map(event=><EventCard key={event.id} event={event} canRsvp={false}/>)}</div></>}{upcoming.length===0&&pastEvents.length===0&&<div className="empty-state"><Icon name="calendar"/><h3>No hay eventos publicados</h3><p>Vuelve pronto para consultar las nuevas actividades.</p></div>}</>}
-      {page==='calendar'&&<section className="panel calendar-panel"><div className="section-heading"><div><span className="eyebrow">VISTA MENSUAL</span><h2>{fmt(clock,{month:'long',year:'numeric'})}</h2></div></div><div className="calendar-grid">{['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'].map(day=><b key={day}>{day}</b>)}{Array.from({length:new Date(clock.getFullYear(),clock.getMonth(),1).getDay()},(_,i)=><span key={'empty-'+i}/>)}{Array.from({length:new Date(clock.getFullYear(),clock.getMonth()+1,0).getDate()},(_,i)=>{const n=i+1;const dayEvents=upcoming.filter(e=>{const d=new Date(e.starts_at);return d.getFullYear()===clock.getFullYear()&&d.getMonth()===clock.getMonth()&&d.getDate()===n});return <div key={n} className={'calendar-day '+(n===clock.getDate()?'today':'')}><span>{n}</span>{dayEvents.map(e=><small key={e.id} title={e.title}>{e.title}</small>)}</div>})}</div></section>}
+      {page==='calendar'&&<section className="panel calendar-panel"><div className="section-heading"><div><span className="eyebrow">VISTA MENSUAL</span><h2>{fmt(clock,{month:'long',year:'numeric'})}</h2></div></div><div className="calendar-grid">{['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'].map(day=><b key={day}>{day}</b>)}{Array.from({length:new Date(clock.getFullYear(),clock.getMonth(),1).getDay()},(_,i)=><span key={'empty-'+i}/>)}{Array.from({length:new Date(clock.getFullYear(),clock.getMonth()+1,0).getDate()},(_,i)=>{const n=i+1;const dayEvents=publishedEvents.filter(e=>{const d=new Date(e.starts_at);return d.getFullYear()===clock.getFullYear()&&d.getMonth()===clock.getMonth()&&d.getDate()===n});return <div key={n} className={'calendar-day '+(n===clock.getDate()?'today':'')}><span>{n}</span>{dayEvents.map(e=><small key={e.id} title={e.title}>{e.title}</small>)}</div>})}</div></section>}
       {page==='admin'&&<section className="admin-welcome"><span className="eyebrow">ACCESO AUTORIZADO</span><h2>Panel de administración</h2><p>Bienvenido, {profile?.display_name||session?.user?.email}. Tus herramientas dependen de los permisos asignados.</p>{isAdmin?<><div className="admin-grid">{adminCards.map(item=><button className="admin-card" key={item[0]} onClick={()=>navigate(item[0])}><Icon name={item[4]}/><b>{item[1]}</b><span>{item[2]}</span><em>Abrir panel →</em></button>)}</div>{can('events.manage')&&<div className="admin-quick-actions"><div><b>Agenda del clan</b><span>Publica una nueva actividad o administra las existentes.</span></div><button className="primary-button" onClick={()=>{clearEventForm();navigate('events-admin')}}><Icon name="plus"/> Crear evento</button></div>}</>:<div className="empty-state"><h3>Acceso restringido</h3><p>Tu cuenta no tiene permisos para el modo administrativo.</p><button className="outline-button" onClick={openAdmin}>Actualizar mis permisos</button></div>}</section>}
       {page==='events-admin'&&can('events.manage')&&<section className="panel form-panel"><span className="eyebrow">GESTIÓN DE AGENDA</span><h2>{editingEvent?'Editar evento':'Publicar nuevo evento'}</h2><form onSubmit={saveEvent}>
         <label>Nombre del evento<input required value={eventTitle} onChange={e=>setEventTitle(e.target.value)} placeholder="Ej. Torneo Frost Arena"/></label>
         <label>Descripción<textarea required value={eventDescription} onChange={e=>setEventDescription(e.target.value)} placeholder="Detalles de la actividad"/></label>
         <div className="form-row"><label>Fecha y hora<input required type="datetime-local" value={eventDate} onChange={e=>setEventDate(e.target.value)}/></label><label>Ubicación o plataforma<input value={eventLocation} onChange={e=>setEventLocation(e.target.value)} placeholder="Roblox, Discord…"/></label></div>
-        <label>Imagen del evento · desde tu galería<input type="file" accept="image/*" onChange={e=>{const file=e.target.files?.[0]||null;setEventImageFile(file);if(file)setEventImage('');}}/><small>Elige una foto de tu galería o archivos. JPG, PNG, WEBP o GIF · máximo 5 MB.</small></label>
-        {eventImageFile&&<div className="event-image-preview"><img src={URL.createObjectURL(eventImageFile)} alt="Vista previa de la imagen seleccionada"/><button type="button" className="outline-button" onClick={()=>setEventImageFile(null)}>Quitar imagen</button></div>}
+        <label>Imagen del evento · desde tu galería<input type="file" accept="image/*" onChange={e=>{const file=e.target.files?.[0]||null;setEventImageFile(file);if(file)setEventImage('');}}/><small>Elige una foto de tu galería o archivos. JPG, PNG, WEBP, GIF, AVIF o HEIC · máximo 10 MB.</small></label>
+        {eventImageFile&&<div className="event-image-preview"><img src={eventImagePreview} alt="Vista previa de la imagen seleccionada"/><button type="button" className="outline-button" onClick={()=>setEventImageFile(null)}>Quitar imagen</button></div>}
         <label>O pega una URL de imagen (opcional)<input type="url" value={eventImage} onChange={e=>{setEventImage(e.target.value);setEventImageFile(null);}} placeholder="https://…"/></label>
         {eventImage&&!eventImageFile&&<div className="event-image-preview"><img src={eventImage} alt="Vista previa de imagen"/></div>}
         <div className="form-actions"><button className="primary-button" disabled={busy}>{busy?'Guardando…':editingEvent?'Guardar cambios':'Publicar evento'}</button>{editingEvent&&<button type="button" className="outline-button" onClick={clearEventForm}>Cancelar edición</button>}</div>
