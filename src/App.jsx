@@ -80,6 +80,9 @@ export default function App(){
   const [events,setEvents]=useState([]);
   const [announcements,setAnnouncements]=useState([]);
   const [ranks,setRanks]=useState([]);
+  const [brandMedia,setBrandMedia]=useState({logo_url:null,media_type:null});
+  const [brandMediaFile,setBrandMediaFile]=useState(null);
+  const [brandMediaPreview,setBrandMediaPreview]=useState('');
   const [members,setMembers]=useState([]);
   const [adminRoster,setAdminRoster]=useState([]);
   const [permissionRows,setPermissionRows]=useState({});
@@ -155,14 +158,16 @@ export default function App(){
   async function loadPublicData(){
     if(!supabase)return;
     setDataLoading(true);setDataError('');
-    const [e,a,r]=await Promise.all([
+    const [e,a,r,b]=await Promise.all([
       supabase.from('fbt_events').select('*').eq('status','published').order('starts_at',{ascending:true}),
       supabase.from('fbt_announcements').select('*').eq('is_published',true).eq('audience','all').order('created_at',{ascending:false}).limit(4),
-      supabase.from('fbt_ranks').select('*').order('sort_order')
+      supabase.from('fbt_ranks').select('*').order('sort_order'),
+      supabase.from('fbt_settings').select('setting_value').eq('setting_key','brand').eq('is_public',true).maybeSingle()
     ]);
     if(e.error)setDataError(e.error.message);else setEvents(e.data||[]);
     if(!a.error)setAnnouncements(a.data||[]);
     if(!r.error)setRanks(r.data||[]);
+    if(!b.error)setBrandMedia({logo_url:b.data?.setting_value?.logo_url||null,media_type:b.data?.setting_value?.media_type||null});
     setDataLoading(false);
   }
   async function loadManagedEvents(){
@@ -229,6 +234,12 @@ export default function App(){
   useEffect(()=>{loadPublicData()},[]);
   useEffect(()=>{const id=setInterval(()=>setClock(new Date()),1000);return()=>clearInterval(id)},[]);
   useEffect(()=>{if(cooldown<=0)return;const id=setInterval(()=>setCooldown(v=>Math.max(0,v-1)),1000);return()=>clearInterval(id)},[cooldown]);
+  useEffect(()=>{
+    if(!brandMediaFile){setBrandMediaPreview('');return;}
+    const previewUrl=URL.createObjectURL(brandMediaFile);
+    setBrandMediaPreview(previewUrl);
+    return()=>URL.revokeObjectURL(previewUrl);
+  },[brandMediaFile]);
   useEffect(()=>{
     if(!eventImageFile){setEventImagePreview('');return;}
     const previewUrl=URL.createObjectURL(eventImageFile);
@@ -403,6 +414,44 @@ export default function App(){
   function clearEventForm(){
     setEditingEvent(null);setEventTitle('');setEventDescription('');setEventDate('');setEventLocation('');setEventRobloxUrl('');setEventImage('');setEventImageFile(null);
   }
+
+  async function saveBrandMedia(e){
+    e.preventDefault();
+    if(!isOwner){setError('Solo el OWNER puede cambiar el emblema principal.');return;}
+    if(!brandMediaFile){setError('Selecciona primero una imagen o un video desde tu galería.');return;}
+    setBusy(true);setError('');setNotice('');
+    try{
+      const file=brandMediaFile,mime=file.type||'';
+      const isImage=['image/jpeg','image/png','image/webp','image/gif','image/avif'].includes(mime);
+      const isVideo=['video/mp4','video/webm','video/quicktime'].includes(mime);
+      if(!isImage&&!isVideo)throw new Error('Formato no compatible. Usa JPG, PNG, WEBP, GIF, AVIF, MP4, WEBM o MOV.');
+      if(file.size>50*1024*1024)throw new Error('El archivo no puede superar 50 MB.');
+      const ext=(file.name.split('.').pop()||'media').toLowerCase().replace(/[^a-z0-9]/g,'');
+      const path='owner/'+crypto.randomUUID()+'.'+ext;
+      const {data:uploaded,error:uploadError}=await supabase.storage.from('fbt-brand-media').upload(path,file,{cacheControl:'3600',upsert:false,contentType:mime});
+      if(uploadError)throw new Error('No se pudo subir el archivo: '+niceError(uploadError));
+      const {data:{publicUrl}}=supabase.storage.from('fbt-brand-media').getPublicUrl(uploaded.path);
+      const {data:brandRow,error:readError}=await supabase.from('fbt_settings').select('setting_value').eq('setting_key','brand').single();
+      if(readError)throw readError;
+      const nextValue={...(brandRow.setting_value||{}),logo_url:publicUrl,media_type:isVideo?'video':'image'};
+      const {error:updateError}=await supabase.from('fbt_settings').update({setting_value:nextValue,updated_by:session.user.id}).eq('setting_key','brand');
+      if(updateError)throw updateError;
+      setBrandMedia({logo_url:publicUrl,media_type:isVideo?'video':'image'});setBrandMediaFile(null);
+      setNotice('Emblema principal actualizado correctamente.');
+    }catch(err){setError(niceError(err));}finally{setBusy(false);}
+  }
+  async function resetBrandMedia(){
+    if(!isOwner)return;
+    setBusy(true);setError('');setNotice('');
+    try{
+      const {data:brandRow,error:readError}=await supabase.from('fbt_settings').select('setting_value').eq('setting_key','brand').single();
+      if(readError)throw readError;
+      const nextValue={...(brandRow.setting_value||{}),logo_url:null,media_type:null};
+      const {error:updateError}=await supabase.from('fbt_settings').update({setting_value:nextValue,updated_by:session.user.id}).eq('setting_key','brand');
+      if(updateError)throw updateError;
+      setBrandMedia({logo_url:null,media_type:null});setBrandMediaFile(null);setNotice('Se restauró el emblema predeterminado de FBT.');
+    }catch(err){setError(niceError(err));}finally{setBusy(false);}
+  }
   async function saveEvent(e){
     e.preventDefault();
     if(!can('events.manage'))return;
@@ -565,6 +614,7 @@ export default function App(){
     ['admins-admin','Equipo ADM','Invita administradores y configura permisos.','admins.manage','shield'],
     ['notifications-admin','Notificaciones','Envía avisos internos a los miembros.','notifications.manage','bell']
   ].filter(item=>can(item[3]));
+  if(isOwner)adminCards.push(['brand-admin','Emblema principal','Cambia el logo por una imagen o video desde tu galería.','owner.only','snow']);
   const mainNav=[['home','Inicio','home'],['events','Eventos','calendar'],['calendar','Calendario','calendar']];
   return <div className="app-shell">
     <Snowfall/>
@@ -608,7 +658,7 @@ export default function App(){
             <div><strong>{access?.status==='active'?'Activo':'—'}</strong><small>Estado de propietario</small></div>
           </div><small>Datos reales de la plataforma FBT · no se muestran métricas de visitas que aún no están registradas.</small>
         </section>}
-        <section className="hero-banner hero-banner-logo-only" aria-label="Frost Bandits Clan"><div className="hero-lines"/><div className="hero-center-emblem"><Logo compact/></div></section>
+        <section className="hero-banner hero-banner-logo-only" aria-label="Frost Bandits Clan"><div className="hero-lines"/><div className="hero-center-emblem">{brandMedia.logo_url?(brandMedia.media_type==='video'?<video className="brand-media-square" src={brandMedia.logo_url} autoPlay muted loop playsInline preload="metadata"/>:<img className="brand-media-square" src={brandMedia.logo_url} alt="Emblema principal Frost Bandits Clan"/>):<Logo compact/>}</div></section>
         {access?.status==='pending'&&<div className="pending-banner"><Icon name="shield"/> Tu cuenta está pendiente de aprobación. Mientras tanto puedes consultar los eventos publicados.</div>}
         {access?.status==='suspended'&&<div className="pending-banner">Tu acceso está suspendido. Contacta al equipo del clan para recibir ayuda.</div>}
         <div className="section-heading"><div><span className="eyebrow">NO TE LO PIERDAS</span><h2>Próximos eventos</h2></div><button className="text-button" onClick={()=>navigate('events')}>Ver todos <b>→</b></button></div>
@@ -634,6 +684,8 @@ export default function App(){
         {eventImage&&!eventImageFile&&<div className="event-image-preview"><img src={eventImage} alt="Vista previa de imagen"/></div>}
         <div className="form-actions"><button className="primary-button" disabled={busy}>{busy?'Guardando…':editingEvent?'Guardar cambios':'Publicar evento'}</button>{editingEvent&&<button type="button" className="outline-button" onClick={clearEventForm}>Cancelar edición</button>}</div>
       </form><h3 className="subheading">Eventos existentes</h3>{events.filter(event=>event.status!=='cancelled'&&eventExpiry(event)>Date.now()).map(event=><div className="manage-row" key={event.id}><div><b>{event.title}</b><small>{fmt(event.starts_at)} · {event.status}</small></div><div className="manage-actions"><button className="outline-button" onClick={()=>startEdit(event)}>Editar</button><button className="danger-button" onClick={()=>cancelEvent(event)}>Cancelar</button></div></div>)}</section>}
+
+      {page==='brand-admin'&&isOwner&&<section className="panel form-panel brand-admin-panel"><span className="eyebrow">PERSONALIZACIÓN EXCLUSIVA DEL OWNER</span><h2>Emblema principal de FBT</h2><p className="muted">Selecciona una imagen o un video desde tu galería. Se mostrará dentro del mismo cuadro cuadrado de la portada, sin deformarse.</p><div className="brand-media-preview">{brandMediaFile?(brandMediaFile.type.startsWith('video/')?<video src={brandMediaPreview} autoPlay muted loop playsInline/>:<img src={brandMediaPreview} alt="Vista previa del nuevo emblema"/>):brandMedia.logo_url?(brandMedia.media_type==='video'?<video src={brandMedia.logo_url} autoPlay muted loop playsInline/>:<img src={brandMedia.logo_url} alt="Emblema actual"/>):<Logo compact/>}</div><form onSubmit={saveBrandMedia}><label>Elegir desde galería · imagen o video<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime" onChange={e=>setBrandMediaFile(e.target.files?.[0]||null)}/><small>Imágenes: JPG, PNG, WEBP, GIF o AVIF. Videos: MP4, WEBM o MOV. Máximo 50 MB.</small></label><div className="form-actions"><button className="primary-button" disabled={busy||!brandMediaFile}>{busy?'Guardando…':'Guardar emblema'}</button><button type="button" className="outline-button" disabled={busy} onClick={resetBrandMedia}>Restaurar logo predeterminado</button></div></form></section>}
       {page==='announcements-admin'&&can('announcements.manage')&&<section className="panel form-panel"><span className="eyebrow">COMUNICACIÓN DEL CLAN</span><h2>Publicar comunicado</h2><form onSubmit={saveAnnouncement}><label>Título<input required value={announcementTitle} onChange={e=>setAnnouncementTitle(e.target.value)} placeholder="Aviso importante"/></label><label>Mensaje<textarea required value={announcementBody} onChange={e=>setAnnouncementBody(e.target.value)} placeholder="Escribe el comunicado…"/></label><label>Destinatarios<select value={announcementAudience} onChange={e=>setAnnouncementAudience(e.target.value)}><option value="all">Todo el clan</option><option value="MEMBER">Miembros</option><option value="ADM">Administradores</option><option value="OWNER">Solo propietario</option></select></label><button className="primary-button" disabled={busy}>{busy?'Publicando…':'Publicar comunicado'}</button></form></section>}
       {page==='members-admin'&&can('members.view')&&<section className="panel form-panel"><span className="eyebrow">DIRECTORIO FBT</span><h2>Miembros del clan</h2><button className="outline-button" onClick={loadMembers} disabled={loadingMembers}>{loadingMembers?'Actualizando…':'Actualizar lista'}</button>{members.length?members.map(member=><div className="member-row" key={member.user_id}><div className="member-avatar"><Icon name="shield"/></div><div className="member-info"><b>{member.display_name}</b><small>{member.username||'Sin usuario'} · {member.role_key} · {member.rank_key}</small><span className={'status status-'+member.member_status}>{member.member_status==='active'?'Activo':member.member_status==='pending'?'Pendiente':'Suspendido'}</span></div><div className="member-controls">
         {member.role_key!=='OWNER'&&member.user_id!==session?.user?.id&&can('members.manage')&&<select aria-label="Estado del miembro" value={member.member_status} onChange={e=>changeMember(member.user_id,'member_status',e.target.value)}><option value="pending">Pendiente</option><option value="active">Activo</option><option value="suspended">Suspendido</option></select>}
