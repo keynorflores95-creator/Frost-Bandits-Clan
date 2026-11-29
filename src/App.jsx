@@ -441,6 +441,22 @@ export default function App(){
     const {error}=await supabase.rpc(rpc,params);
     if(error)setError(error.message);else{setNotice('Datos del integrante actualizados.');await loadMembers();}
   }
+  async function deleteMember(member){
+    if(!isOwner){setError('Solo el OWNER puede eliminar cuentas.');return;}
+    if(!member?.user_id||member.role_key==='OWNER'||member.user_id===session?.user?.id)return;
+    const label=member.display_name||member.username||'este miembro';
+    if(!window.confirm('¿Eliminar definitivamente la cuenta de '+label+'? Se quitará su acceso FBT y sus datos asociados de miembro. Esta acción no se puede deshacer.'))return;
+    setBusy(true);setError('');setNotice('');
+    try{
+      const {data,error}=await supabase.functions.invoke('fbt-admin-delete-member',{body:{user_id:member.user_id}});
+      if(error)throw new Error(error.message||'No se pudo eliminar la cuenta.');
+      if(data?.error)throw new Error(data.error);
+      setNotice('Cuenta de '+label+' eliminada correctamente.');
+      await loadMembers();
+      if(page==='admins-admin')await loadAdmins();
+    }catch(err){setError(niceError(err));}
+    finally{setBusy(false);}
+  }
   async function sendInternalNotice(e){
     e.preventDefault();
     if(!isOwner){setError('Solo el OWNER puede activar y enviar notificaciones manuales.');return;}
@@ -592,6 +608,7 @@ export default function App(){
         {member.role_key!=='OWNER'&&member.user_id!==session?.user?.id&&can('members.manage')&&<select aria-label="Estado del miembro" value={member.member_status} onChange={e=>changeMember(member.user_id,'member_status',e.target.value)}><option value="pending">Pendiente</option><option value="active">Activo</option><option value="suspended">Suspendido</option></select>}
         {member.role_key!=='OWNER'&&member.user_id!==session?.user?.id&&can('ranks.manage')&&<select aria-label="Rango" value={member.rank_key} onChange={e=>changeMember(member.user_id,'rank_key',e.target.value)}>{ranks.map(rank=><option key={rank.rank_key} value={rank.rank_key}>{rank.rank_name}</option>)}</select>}
         {can('admins.manage')&&member.role_key!=='OWNER'&&member.user_id!==session?.user?.id&&<select aria-label="Rol" value={member.role_key} onChange={e=>changeMember(member.user_id,'role_key',e.target.value)}><option value="MEMBER">Miembro</option><option value="ADM">ADM</option></select>}
+        {isOwner&&member.role_key!=='OWNER'&&member.user_id!==session?.user?.id&&<button type="button" className="danger-button" disabled={busy} onClick={()=>deleteMember(member)}>Eliminar</button>}
       </div></div>):<p className="muted">{loadingMembers?'Cargando miembros…':'No hay miembros disponibles o tu cuenta no tiene acceso al directorio.'}</p>}</section>}
       {page==='notifications-admin'&&can('notifications.manage')&&<section className="panel form-panel"><span className="eyebrow">CENTRO DE AVISOS</span><h2>Notificaciones automáticas y manuales</h2><p className="muted">Automáticas por evento: 5 el día del evento (8:00, 11:00, 14:00, 17:00 y 20:00); 3 el día anterior para el evento más próximo (9:00, 14:00 y 19:00); y 4 en la última hora (60, 45, 30 y 15 minutos). Se calculan con la zona horaria registrada en cada dispositivo.</p>{!isOwner?<p className="muted">Las notificaciones automáticas de eventos funcionan por horario. El envío manual está reservado exclusivamente al OWNER.</p>:<><p className="muted">Control manual exclusivo del OWNER. El aviso se enviará a la bandeja FBT y como notificación push a los dispositivos que hayan activado los avisos.</p><button type="button" className="outline-button" onClick={sendNearestEventNotice} disabled={busy}>{busy?'Enviando…':'Enviar aviso manual del próximo evento a todos'}</button><form onSubmit={sendInternalNotice}><label>Título<input required maxLength={100} value={notificationTitle} onChange={e=>setNotificationTitle(e.target.value)}/></label><label>Mensaje<textarea required maxLength={1000} value={notificationBody} onChange={e=>setNotificationBody(e.target.value)} placeholder="Escribe el aviso para el clan…"/></label><label>Destinatarios<select value={notificationAudience} onChange={e=>setNotificationAudience(e.target.value)}><option value="all">Todo el clan activo</option><option value="MEMBER">Miembros</option><option value="ADM">Administradores</option><option value="OWNER">Propietario</option></select></label><button className="primary-button" disabled={busy}>{busy?'Enviando…':'Enviar aviso'}</button></form></>}</section>}
       {page==='admins-admin'&&can('admins.manage')&&<section className="panel form-panel"><span className="eyebrow">CONTROL EXCLUSIVO DEL OWNER</span><h2>Equipo administrativo</h2><form onSubmit={createInvite}><label>Correo del nuevo ADM<input required type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="correo@ejemplo.com"/></label><button className="primary-button" disabled={busy}>{busy?'Generando…':'Crear invitación segura'}</button></form>{inviteLink&&<div className="invite-box"><label>Enlace de invitación<input readOnly value={inviteLink}/></label><button className="outline-button" onClick={()=>navigator.clipboard.writeText(inviteLink).then(()=>setNotice('Invitación copiada.'))}>Copiar enlace</button></div>}<h3 className="subheading">Administradores registrados</h3><button className="outline-button" onClick={loadAdmins} disabled={loadingAdmins}>{loadingAdmins?'Cargando…':'Actualizar equipo'}</button>{adminRoster.map(row=><div className="admin-member" key={row.user_id}><div><b>{row.display_name||row.email}</b><small>{row.email} · {row.role_key} · {row.member_status}</small></div>{row.role_key==='ADM'&&<div className="permission-list">{PERMISSIONS.filter(p=>p[0]!=='admins.manage').map(p=>{const state=(permissionRows[row.user_id]||[]).find(x=>x.permission_key===p[0]);return <label key={p[0]}><input type="checkbox" checked={!!state?.enabled} onChange={e=>changePermission(row.user_id,p[0],e.target.checked)}/>{p[1]}</label>})}</div>}</div>)}</section>}
