@@ -293,3 +293,18 @@ body{min-width:320px;min-height:100vh;min-height:100svh;height:auto;overflow-x:h
 .event-links .event-roblox-link,.event-links .event-notify-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;min-height:42px;padding:10px 14px}
 .event-links .event-notify-button{cursor:pointer}
 .event-links .event-notify-button:disabled{opacity:.6;cursor:wait}
+
+/* Logo-only FBT hero banner: no orbit, heading, or caption. */
+.hero-banner-logo-only{min-height:330px;justify-content:center;align-items:center;padding:24px}
+.hero-banner-logo-only .hero-center-emblem{position:relative;z-index:2;width:100%;display:flex;justify-content:center;align-items:center}
+.hero-banner-logo-only .hero-center-emblem .fbt-logo{display:flex;justify-content:center;align-items:center}
+.hero-banner-logo-only .hero-center-emblem .fbt-logo img{width:min(44vw,290px);height:min(44vw,290px);object-fit:contain;filter:drop-shadow(0 0 22px #45b8f277)}
+.hero-banner-logo-only .hero-center-emblem .fbt-logo span{display:none}
+@media(max-width:760px){
+ .hero-banner-logo-only{min-height:360px;padding:16px;border-radius:17px}
+ .hero-banner-logo-only .hero-center-emblem .fbt-logo img{width:min(78vw,330px);height:min(78vw,330px)}
+}
+@media(max-width:390px){
+ .hero-banner-logo-only{min-height:330px}
+ .hero-banner-logo-only .hero-center-emblem .fbt-logo img{width:min(76vw,300px);height:min(76vw,300px)}
+}
