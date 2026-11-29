@@ -20,6 +20,8 @@ const clockTime = value => fmt(value,{hour:'numeric',minute:'2-digit',hourCycle:
 const localDateTimeInput = value => {const d=new Date(value);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
 const niceError = error => error?.message || 'Ocurrió un error inesperado. Inténtalo de nuevo.';
 const AUTH_REDIRECT_URL = 'https://frost-bandits-clan-app.vercel.app';
+const VAPID_PUBLIC_KEY = 'BBLvf8Z4H03fzT2F6Rh60lj5myLYIJzNTib99yTs-rzIW42x2BlYzwlJAcex3__nAu9DHlXmZAeQUsmGGiYIXdY';
+function urlBase64ToUint8Array(value){const padding='='.repeat((4-value.length%4)%4);const base64=(value+padding).replace(/-/g,'+').replace(/_/g,'/');const raw=atob(base64);return Uint8Array.from([...raw].map(ch=>ch.charCodeAt(0)));}
 function Snowfall(){
   const [flakes] = useState(()=>Array.from({length:34},(_,i)=>({id:i,left:(i*37)%100,size:3+(i*7)%7,duration:10+(i*11)%15,delay:-((i*5)%20),drift:((i*13)%70)-35,opacity:.25+((i*3)%7)/10})));
   return <div className="snowfall" aria-hidden="true">{flakes.map(f=><i key={f.id} style={{left:f.left+'%',width:f.size+'px',height:f.size+'px',opacity:f.opacity,animationDuration:f.duration+'s',animationDelay:f.delay+'s','--snow-drift':f.drift+'px'}}/>)}</div>;
@@ -103,6 +105,8 @@ export default function App(){
   const [notificationTitle,setNotificationTitle]=useState('Aviso de Frost Bandits Clan');
   const [notificationBody,setNotificationBody]=useState('');
   const [notificationAudience,setNotificationAudience]=useState('all');
+  const [pushBusy,setPushBusy]=useState(false);
+  const [pushStatus,setPushStatus]=useState('');
   const [inviteEmail,setInviteEmail]=useState('');
   const [inviteLink,setInviteLink]=useState('');
   const [loadingMembers,setLoadingMembers]=useState(false);
@@ -418,16 +422,39 @@ export default function App(){
   }
   async function sendInternalNotice(e){
     e.preventDefault();
-    if(!can('notifications.manage')||!can('members.view')){setError('Tu cuenta necesita permiso para administrar avisos y consultar destinatarios.');return;}
+    if(!isOwner){setError('Solo el OWNER puede activar y enviar notificaciones manuales.');return;}
+    if(!notificationTitle.trim()||!notificationBody.trim()){setError('Escribe el título y el mensaje del aviso.');return;}
     setBusy(true);setError('');setNotice('');
-    const {data:profiles,error:profilesError}=await supabase.from('fbt_profiles').select('user_id,role_key').eq('member_status','active');
-    if(profilesError){setBusy(false);setError(profilesError.message);return;}
-    const recipients=(profiles||[]).filter(p=>notificationAudience==='all'||p.role_key===notificationAudience);
-    if(!recipients.length){setBusy(false);setError('No hay destinatarios activos para este aviso.');return;}
-    const rows=recipients.map(p=>({user_id:p.user_id,notification_type:'announcement',title:notificationTitle.trim(),body:notificationBody.trim(),target_url:'/'}));
-    const {error}=await supabase.from('fbt_notifications').insert(rows);
-    setBusy(false);
-    if(error)setError(error.message);else{setNotificationBody('');setNotice('Aviso enviado dentro de la aplicación a '+recipients.length+' cuentas activas.');}
+    try{
+      const {data,error}=await supabase.functions.invoke('fbt-push-notifications',{body:{mode:'manual',title:notificationTitle.trim(),message:notificationBody.trim(),audience:notificationAudience}});
+      if(error)throw new Error(error.message||'No se pudo enviar el aviso.');
+      if(data?.error)throw new Error(data.error);
+      setNotificationBody('');
+      setNotice('Notificación enviada a '+data.recipients+' cuentas activas. Push entregadas: '+data.pushSent+' dispositivos'+(data.pushFailed?' · fallidas: '+data.pushFailed:'')+'.');
+    }catch(err){setError(niceError(err));}
+    finally{setBusy(false);}
+  }
+  async function enablePushNotifications(){
+    if(!session?.user||!isActive){setError('Inicia sesión con una cuenta activa para registrar este dispositivo.');return;}
+    if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){
+      setPushStatus('Este navegador no permite notificaciones push aquí. En iPhone, instala FBT desde Safari con «Añadir a pantalla de inicio» y abre la aplicación instalada.');return;
+    }
+    setPushBusy(true);setPushStatus('');setError('');
+    try{
+      const permission=await Notification.requestPermission();
+      if(permission!=='granted')throw new Error('No se concedió permiso para mostrar notificaciones. Actívalo en los ajustes del navegador.');
+      const registration=await navigator.serviceWorker.ready;
+      let subscription=await registration.pushManager.getSubscription();
+      if(!subscription)subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlBase64ToUint8Array(VAPID_PUBLIC_KEY)});
+      const value=subscription.toJSON();
+      if(!value.endpoint||!value.keys?.p256dh||!value.keys?.auth)throw new Error('El navegador no devolvió las claves necesarias para registrar el dispositivo.');
+      const {error:subError}=await supabase.from('fbt_push_subscriptions').upsert({user_id:session.user.id,endpoint:value.endpoint,p256dh_key:value.keys.p256dh,auth_key:value.keys.auth,user_agent:navigator.userAgent,timezone},{onConflict:'endpoint'});
+      if(subError)throw subError;
+      const {error:prefError}=await supabase.from('fbt_notification_preferences').upsert({user_id:session.user.id,push_enabled:true,timezone},{onConflict:'user_id'});
+      if(prefError)throw prefError;
+      setPushStatus('¡Este dispositivo quedó registrado! Recibirás los avisos de eventos y las notificaciones manuales del OWNER.');
+    }catch(err){setPushStatus(niceError(err));}
+    finally{setPushBusy(false);}
   }
   async function createInvite(e){
     e.preventDefault();if(!can('admins.manage'))return;
@@ -481,6 +508,7 @@ export default function App(){
       {mobileMenu&&<section className="mobile-menu-panel panel"><span className="eyebrow">NAVEGACIÓN FBT</span><h2>Menú principal</h2><div className="mobile-menu-links">{mainNav.map(([id,label,icon])=><button key={id} onClick={()=>navigate(id)}><Icon name={icon}/><span>{label}</span></button>)}{isAdmin&&<button onClick={()=>navigate('admin')}><Icon name="shield"/><span>Panel ADM</span></button>}{session?.user&&<button onClick={logout}><Icon name="logout"/><span>Cerrar sesión</span></button>}</div></section>}
 
       {page==='home'&&<>
+        {isActive&&<section className="panel push-setup-panel"><div className="panel-title"><Icon name="bell"/><h3>Notificaciones en este dispositivo</h3></div><p className="muted">Actívalas para recibir avisos automáticos de cada evento y las notificaciones manuales del OWNER, incluso cuando no tengas FBT abierto.</p><button className="primary-button" onClick={enablePushNotifications} disabled={pushBusy}>{pushBusy?'Activando…':'Activar notificaciones en este dispositivo'}</button>{pushStatus&&<small className="push-status">{pushStatus}</small>}</section>}
         {can('analytics.view')&&<section className="analytics-card">
           <span>ESTADÍSTICAS FBT</span><div className="analytics-grid">
             <div><strong>{events.length}</strong><small>Eventos registrados</small></div>
@@ -521,7 +549,7 @@ export default function App(){
         {member.role_key!=='OWNER'&&member.user_id!==session?.user?.id&&can('ranks.manage')&&<select aria-label="Rango" value={member.rank_key} onChange={e=>changeMember(member.user_id,'rank_key',e.target.value)}>{ranks.map(rank=><option key={rank.rank_key} value={rank.rank_key}>{rank.rank_name}</option>)}</select>}
         {can('admins.manage')&&member.role_key!=='OWNER'&&member.user_id!==session?.user?.id&&<select aria-label="Rol" value={member.role_key} onChange={e=>changeMember(member.user_id,'role_key',e.target.value)}><option value="MEMBER">Miembro</option><option value="ADM">ADM</option></select>}
       </div></div>):<p className="muted">{loadingMembers?'Cargando miembros…':'No hay miembros disponibles o tu cuenta no tiene acceso al directorio.'}</p>}</section>}
-      {page==='notifications-admin'&&can('notifications.manage')&&<section className="panel form-panel"><span className="eyebrow">CENTRO DE AVISOS</span><h2>Enviar notificación interna</h2><p className="muted">El aviso aparecerá en la bandeja de notificaciones de las cuentas activas seleccionadas. Esto no envía notificaciones push al teléfono todavía.</p><form onSubmit={sendInternalNotice}><label>Título<input required maxLength={100} value={notificationTitle} onChange={e=>setNotificationTitle(e.target.value)}/></label><label>Mensaje<textarea required maxLength={1000} value={notificationBody} onChange={e=>setNotificationBody(e.target.value)} placeholder="Escribe el aviso para el clan…"/></label><label>Destinatarios<select value={notificationAudience} onChange={e=>setNotificationAudience(e.target.value)}><option value="all">Todo el clan activo</option><option value="MEMBER">Miembros</option><option value="ADM">Administradores</option><option value="OWNER">Propietario</option></select></label><button className="primary-button" disabled={busy}>{busy?'Enviando…':'Enviar aviso'}</button></form></section>}
+      {page==='notifications-admin'&&can('notifications.manage')&&<section className="panel form-panel"><span className="eyebrow">CENTRO DE AVISOS</span><h2>Notificaciones automáticas y manuales</h2>{!isOwner?<p className="muted">Las notificaciones automáticas de eventos funcionan por horario. El envío manual está reservado exclusivamente al OWNER.</p>:<><p className="muted">Control manual exclusivo del OWNER. El aviso se enviará a la bandeja FBT y como notificación push a los dispositivos que hayan activado los avisos.</p><form onSubmit={sendInternalNotice}><label>Título<input required maxLength={100} value={notificationTitle} onChange={e=>setNotificationTitle(e.target.value)}/></label><label>Mensaje<textarea required maxLength={1000} value={notificationBody} onChange={e=>setNotificationBody(e.target.value)} placeholder="Escribe el aviso para el clan…"/></label><label>Destinatarios<select value={notificationAudience} onChange={e=>setNotificationAudience(e.target.value)}><option value="all">Todo el clan activo</option><option value="MEMBER">Miembros</option><option value="ADM">Administradores</option><option value="OWNER">Propietario</option></select></label><button className="primary-button" disabled={busy}>{busy?'Enviando…':'Enviar aviso'}</button></form></>}</section>}
       {page==='admins-admin'&&can('admins.manage')&&<section className="panel form-panel"><span className="eyebrow">CONTROL EXCLUSIVO DEL OWNER</span><h2>Equipo administrativo</h2><form onSubmit={createInvite}><label>Correo del nuevo ADM<input required type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} placeholder="correo@ejemplo.com"/></label><button className="primary-button" disabled={busy}>{busy?'Generando…':'Crear invitación segura'}</button></form>{inviteLink&&<div className="invite-box"><label>Enlace de invitación<input readOnly value={inviteLink}/></label><button className="outline-button" onClick={()=>navigator.clipboard.writeText(inviteLink).then(()=>setNotice('Invitación copiada.'))}>Copiar enlace</button></div>}<h3 className="subheading">Administradores registrados</h3><button className="outline-button" onClick={loadAdmins} disabled={loadingAdmins}>{loadingAdmins?'Cargando…':'Actualizar equipo'}</button>{adminRoster.map(row=><div className="admin-member" key={row.user_id}><div><b>{row.display_name||row.email}</b><small>{row.email} · {row.role_key} · {row.member_status}</small></div>{row.role_key==='ADM'&&<div className="permission-list">{PERMISSIONS.filter(p=>p[0]!=='admins.manage').map(p=>{const state=(permissionRows[row.user_id]||[]).find(x=>x.permission_key===p[0]);return <label key={p[0]}><input type="checkbox" checked={!!state?.enabled} onChange={e=>changePermission(row.user_id,p[0],e.target.checked)}/>{p[1]}</label>})}</div>}</div>)}</section>}
       <footer>© {new Date().getFullYear()} FROST BANDITS CLAN <span>UNITED BY THE FROST.</span></footer>
     </main>
