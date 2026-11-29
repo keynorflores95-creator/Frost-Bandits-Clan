@@ -45,7 +45,7 @@ function Icon({name}){
   };
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={paths[name]||paths.snow}/></svg>;
 }
-function EventCard({event,onRsvp,canRsvp,busy}){
+function EventCard({event,onRsvp,canRsvp,busy,canManualNotify,onManualNotify,manualBusy}){
   const start = new Date(event.starts_at);
   const left = Math.max(0,start.getTime()-Date.now());
   const days = Math.floor(left/86400000);
@@ -53,12 +53,18 @@ function EventCard({event,onRsvp,canRsvp,busy}){
   const mins = Math.floor((left%3600000)/60000);
   const elapsed=Date.now()-start.getTime();
   const countdown = elapsed>3600000?'Finalizado':elapsed>0?'En curso':days?days+'d '+hours+'h':hours+'h '+mins+'m';
+  let robloxHref='';
+  try{const parsed=new URL(event.roblox_url||'');if(parsed.protocol==='https:'&&/(^|\\.)roblox\\.com$/i.test(parsed.hostname))robloxHref=parsed.href;}catch{}
   return <article className="event-card">
     <div className="event-art">{event.image_url?<img src={event.image_url} alt={event.title}/>:<div className="art-placeholder"><Icon name="snow"/><b>FBT</b></div>}</div>
     <div className="event-detail"><span className="event-kicker">EVENTO OFICIAL · FBT</span><h3>{event.title}</h3><p>{event.description||'Actividad oficial de Frost Bandits Clan.'}</p>
       {event.location&&<small className="event-location">⌖ {event.location}</small>}
       <div className="event-meta"><span><Icon name="calendar"/>{shortDate(event.starts_at)}</span><span><Icon name="clock"/>{clockTime(event.starts_at)}</span></div>
       <div className="event-actions"><span className="countdown">{countdown}</span>{canRsvp&&<button className="small-outline" disabled={busy} onClick={()=>onRsvp(event)}>{busy?'Guardando…':'Me apunto'}</button>}</div>
+      {(robloxHref||canManualNotify)&&<div className="event-links">
+        {robloxHref&&<a className="small-outline event-roblox-link" href={robloxHref} target="_blank" rel="noopener noreferrer">Abrir Roblox ↗</a>}
+        {canManualNotify&&<button type="button" className="small-outline event-notify-button" disabled={manualBusy} onClick={()=>onManualNotify(event)}><Icon name="bell"/>{manualBusy?'Enviando…':'Avisar a todos'}</button>}
+      </div>}
     </div>
   </article>;
 }
@@ -98,6 +104,8 @@ export default function App(){
   const [eventDescription,setEventDescription]=useState('');
   const [eventDate,setEventDate]=useState('');
   const [eventLocation,setEventLocation]=useState('');
+  const [eventRobloxUrl,setEventRobloxUrl]=useState('');
+  const [manualEventBusy,setManualEventBusy]=useState('');
   const [eventImage,setEventImage]=useState('');
   const [eventImageFile,setEventImageFile]=useState(null);
   const [eventImagePreview,setEventImagePreview]=useState('');
@@ -385,10 +393,10 @@ export default function App(){
   }
   function startEdit(event){
     setEditingEvent(event);setEventTitle(event.title);setEventDescription(event.description||'');
-    setEventDate(localDateTimeInput(event.starts_at));setEventLocation(event.location||'');setEventImage(event.image_url||'');setEventImageFile(null);setPage('events-admin');
+    setEventDate(localDateTimeInput(event.starts_at));setEventLocation(event.location||'');setEventRobloxUrl(event.roblox_url||'');setEventImage(event.image_url||'');setEventImageFile(null);setPage('events-admin');
   }
   function clearEventForm(){
-    setEditingEvent(null);setEventTitle('');setEventDescription('');setEventDate('');setEventLocation('');setEventImage('');setEventImageFile(null);
+    setEditingEvent(null);setEventTitle('');setEventDescription('');setEventDate('');setEventLocation('');setEventRobloxUrl('');setEventImage('');setEventImageFile(null);
   }
   async function saveEvent(e){
     e.preventDefault();
@@ -410,7 +418,9 @@ export default function App(){
         const {data:{publicUrl}}=supabase.storage.from('fbt-event-images').getPublicUrl(uploaded.path);
         finalImageUrl=publicUrl;
       }
-      const payload={title:eventTitle.trim(),description:eventDescription.trim(),starts_at:parsedStart.toISOString(),timezone,location:eventLocation.trim()||null,image_url:finalImageUrl,status:'published',updated_by:session.user.id};
+      const parsedRobloxUrl=eventRobloxUrl.trim();
+      if(parsedRobloxUrl){const u=new URL(parsedRobloxUrl);if(u.protocol!=='https:'||!/(^|\\.)roblox\\.com$/i.test(u.hostname))throw new Error('El enlace debe ser una URL HTTPS válida de roblox.com.');}
+      const payload={title:eventTitle.trim(),description:eventDescription.trim(),starts_at:parsedStart.toISOString(),timezone,location:eventLocation.trim()||null,roblox_url:parsedRobloxUrl||null,image_url:finalImageUrl,status:'published',updated_by:session.user.id};
       const result=editingEvent
         ?await supabase.from('fbt_events').update(payload).eq('id',editingEvent.id)
         :await supabase.from('fbt_events').insert({...payload,created_by:session.user.id});
@@ -472,6 +482,19 @@ export default function App(){
       setNotice('Notificación enviada a '+data.recipients+' cuentas activas. Push entregadas: '+data.pushSent+' dispositivos'+(data.pushFailed?' · fallidas: '+data.pushFailed:'')+'.');
     }catch(err){setError(niceError(err));}
     finally{setBusy(false);}
+  }
+  async function sendEventNotice(event){
+    if(!isAdmin){setError('Solo el OWNER y los ADMs activos pueden enviar avisos manuales.');return;}
+    if(manualEventBusy)return;
+    if(!window.confirm('¿Enviar ahora una notificación sobre «'+event.title+'» a todos los miembros activos?'))return;
+    setManualEventBusy(event.id);setError('');setNotice('');
+    try{
+      const {data,error}=await supabase.functions.invoke('fbt-push-notifications',{body:{mode:'manual_event',event_id:event.id}});
+      if(error)throw new Error(error.message||'No se pudo enviar el aviso.');
+      if(data?.error)throw new Error(data.error);
+      setNotice('Aviso de «'+data.event+'» enviado a '+data.recipients+' cuentas activas. Push enviadas: '+data.pushSent+' dispositivos'+(data.pushFailed?' · fallidas: '+data.pushFailed:'')+'.');
+    }catch(err){setError(niceError(err));}
+    finally{setManualEventBusy('');}
   }
   async function sendNearestEventNotice(){
     if(!isOwner){setError('Solo el OWNER puede enviar notificaciones manuales.');return;}
@@ -584,8 +607,8 @@ export default function App(){
         {access?.status==='pending'&&<div className="pending-banner"><Icon name="shield"/> Tu cuenta está pendiente de aprobación. Mientras tanto puedes consultar los eventos publicados.</div>}
         {access?.status==='suspended'&&<div className="pending-banner">Tu acceso está suspendido. Contacta al equipo del clan para recibir ayuda.</div>}
         <div className="section-heading"><div><span className="eyebrow">NO TE LO PIERDAS</span><h2>Próximos eventos</h2></div><button className="text-button" onClick={()=>navigate('events')}>Ver todos <b>→</b></button></div>
-        {dataLoading?<div className="empty-state"><Icon name="snow"/><h3>Preparando la agenda…</h3></div>:upcoming.length?<div className="events-list">{upcoming.slice(0,4).map(event=><EventCard key={event.id} event={event} canRsvp={isActive} busy={rsvpBusy===event.id} onRsvp={rsvp}/>)}</div>:<div className="empty-state"><Icon name="calendar"/><h3>Aún no hay próximos eventos</h3><p>Cuando el equipo FBT programe una nueva actividad, aparecerá aquí.</p></div>}
-        {pastEvents.length>0&&<section className="past-events-section"><div className="section-heading"><div><span className="eyebrow">HISTORIAL DEL CLAN</span><h2>Eventos anteriores</h2></div></div><div className="events-list">{pastEvents.slice(0,3).map(event=><EventCard key={event.id} event={event} canRsvp={false}/>)}</div></section>}
+        {dataLoading?<div className="empty-state"><Icon name="snow"/><h3>Preparando la agenda…</h3></div>:upcoming.length?<div className="events-list">{upcoming.slice(0,4).map(event=><EventCard key={event.id} event={event} canRsvp={isActive} busy={rsvpBusy===event.id} onRsvp={rsvp} canManualNotify={isAdmin} onManualNotify={sendEventNotice} manualBusy={manualEventBusy===event.id}/>)}</div>:<div className="empty-state"><Icon name="calendar"/><h3>Aún no hay próximos eventos</h3><p>Cuando el equipo FBT programe una nueva actividad, aparecerá aquí.</p></div>}
+        {pastEvents.length>0&&<section className="past-events-section"><div className="section-heading"><div><span className="eyebrow">HISTORIAL DEL CLAN</span><h2>Eventos anteriores</h2></div></div><div className="events-list">{pastEvents.slice(0,3).map(event=><EventCard key={event.id} event={event} canRsvp={false} canManualNotify={isAdmin} onManualNotify={sendEventNotice} manualBusy={manualEventBusy===event.id}/>)}</div></section>}
         <div className="bottom-grid">
           <section className="panel"><div className="panel-title"><Icon name="bell"/><h3>Noticias del clan</h3></div>{announcements.length?announcements.slice(0,3).map(a=><article className="announcement-mini" key={a.id}><b>{a.title}</b><p>{a.body}</p><small>{fmt(a.published_at||a.created_at)}</small></article>):<p className="muted">Los comunicados oficiales aparecerán aquí.</p>}</section>
           <section className="panel"><div className="panel-title"><Icon name="snow"/><h3>Información del clan</h3></div><p className="muted">Frost Bandits Clan es una comunidad unida por la estrategia, la lealtad y el espíritu de equipo. Consulta la agenda para no perderte ninguna actividad.</p><div className="timezone-pill"><Icon name="clock"/> Zona detectada: <b>{timezone}</b></div></section>
@@ -599,6 +622,7 @@ export default function App(){
         <label>Nombre del evento<input required value={eventTitle} onChange={e=>setEventTitle(e.target.value)} placeholder="Ej. Torneo Frost Arena"/></label>
         <label>Descripción<textarea required value={eventDescription} onChange={e=>setEventDescription(e.target.value)} placeholder="Detalles de la actividad"/></label>
         <div className="form-row"><label>Fecha y hora<input required type="datetime-local" value={eventDate} onChange={e=>setEventDate(e.target.value)}/></label><label>Ubicación o plataforma<input value={eventLocation} onChange={e=>setEventLocation(e.target.value)} placeholder="Roblox, Discord…"/></label></div>
+        <label>Enlace directo de la experiencia Roblox<input type="url" value={eventRobloxUrl} onChange={e=>setEventRobloxUrl(e.target.value)} placeholder="https://www.roblox.com/share?code=…"/><small>Opcional. En la tarjeta aparecerá el botón «Abrir Roblox».</small></label>
         <label>Imagen del evento · desde tu galería<input type="file" accept="image/*" onChange={e=>{const file=e.target.files?.[0]||null;setEventImageFile(file);if(file)setEventImage('');}}/><small>Elige una foto de tu galería o archivos. JPG, PNG, WEBP, GIF, AVIF o HEIC · máximo 10 MB.</small></label>
         {eventImageFile&&<div className="event-image-preview"><img src={eventImagePreview} alt="Vista previa de la imagen seleccionada"/><button type="button" className="outline-button" onClick={()=>setEventImageFile(null)}>Quitar imagen</button></div>}
         <label>O pega una URL de imagen (opcional)<input type="url" value={eventImage} onChange={e=>{setEventImage(e.target.value);setEventImageFile(null);}} placeholder="https://…"/></label>
