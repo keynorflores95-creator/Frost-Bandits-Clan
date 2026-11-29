@@ -266,3 +266,26 @@ footer span{float:right;letter-spacing:0}
 .push-setup-panel .panel-title svg{width:20px;height:20px;color:#8ddaff}
 .push-setup-panel .primary-button{justify-self:start}
 .push-status{display:block;color:#a9d9f2;line-height:1.55;overflow-wrap:anywhere}
+
+
+/* iOS standalone: keep the document vertically scrollable with native touch momentum. */
+html,body,#root{min-height:100%;height:auto}
+html,body{overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+body{min-height:100svh}
+#root,.app-shell{min-height:100svh;height:auto;overflow:visible;touch-action:pan-y}
+.main-content{height:auto;min-height:100svh;overflow:visible;touch-action:pan-y}
+.mobile-top{top:0}
+.fbt-logo span{display:none}
+.fbt-logo img{width:72px;height:72px;object-fit:contain;filter:drop-shadow(0 0 12px #45b8f255)}
+.fbt-logo.compact img{width:58px;height:58px}
+.side-brand .fbt-logo img{width:148px;height:148px}
+.hero-orbit .fbt-logo img{width:88px;height:88px}
+.mobile-push-shortcut{display:none}
+@media(max-width:760px){
+  .mobile-push-shortcut{position:fixed;display:flex;align-items:center;justify-content:center;gap:9px;left:14px;right:14px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:25;min-height:52px;padding:12px 18px;border:1px solid #8bdcff;border-radius:15px;background:linear-gradient(110deg,#168fc2,#52c8ec);color:#031a2b;font-weight:800;font-size:14px;box-shadow:0 8px 28px #0008,0 0 20px #45b8f244}
+  .mobile-push-shortcut svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2}
+  .mobile-push-shortcut:disabled{opacity:.7}
+  .main-content{padding-bottom:calc(94px + env(safe-area-inset-bottom))}
+  .mobile-top .fbt-logo img{width:52px;height:52px}
+  .hero-orbit .fbt-logo img{width:72px;height:72px}
+}
