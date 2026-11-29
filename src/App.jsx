@@ -527,6 +527,7 @@ export default function App(){
     <header className="mobile-top">
       <button className="menu-button" aria-label="Abrir menú" onClick={()=>setMobileMenu(v=>!v)}>☰</button>
       <button className="brand-button" aria-label="Volver al inicio" onClick={()=>navigate('home')}><Logo compact/></button>
+      {isActive&&!pushRegistered&&<button className="notification-entry" aria-label="Activar notificaciones" title="Activar notificaciones" onClick={()=>{if(isIOSDevice&&!isStandaloneApp){installApp();return;}enablePushNotifications();}} disabled={pushBusy}><Icon name="bell"/></button>}
       <button className="install-button" onClick={installApp}>Instalar</button>
       <button className="admin-entry" onClick={openAdmin}>{isAdmin&&page==='admin'?'Inicio':'Admin'}</button>
     </header>
