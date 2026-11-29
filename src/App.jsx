@@ -17,6 +17,7 @@ const PERMISSIONS = [
 const fmt = (value, options) => new Intl.DateTimeFormat('es-NI', options || {dateStyle:'medium',timeStyle:'short'}).format(new Date(value));
 const shortDate = value => fmt(value,{weekday:'short',day:'numeric',month:'short'});
 const clockTime = value => fmt(value,{hour:'numeric',minute:'2-digit',hourCycle:'h12'});
+const eventExpiry = event => new Date(event.ends_at || (new Date(event.starts_at).getTime()+3600000)).getTime();
 const localDateTimeInput = value => {const d=new Date(value);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
 const niceError = error => error?.message || 'Ocurrió un error inesperado. Inténtalo de nuevo.';
 const AUTH_REDIRECT_URL = 'https://frost-bandits-clan-app.vercel.app';
@@ -120,8 +121,8 @@ export default function App(){
   const isAdmin=isActive&&(isOwner||access?.role==='ADM');
   const can=key=>isActive&&(isOwner||permissionSet.has(key));
   const publishedEvents=useMemo(()=>events.filter(e=>e.status==='published').sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at)),[events]);
-  const upcoming=useMemo(()=>publishedEvents.filter(e=>new Date(e.starts_at).getTime()+3600000>Date.now()),[publishedEvents,clock]);
-  const pastEvents=useMemo(()=>publishedEvents.filter(e=>new Date(e.starts_at).getTime()+3600000<=Date.now()).sort((a,b)=>new Date(b.starts_at)-new Date(a.starts_at)),[publishedEvents,clock]);
+  const upcoming=useMemo(()=>publishedEvents.filter(e=>eventExpiry(e)>Date.now()),[publishedEvents,clock]);
+  const pastEvents=useMemo(()=>publishedEvents.filter(e=>eventExpiry(e)<=Date.now()).sort((a,b)=>new Date(b.starts_at)-new Date(a.starts_at)),[publishedEvents,clock]);
 
   async function loadAccount(user){
     if(!user||!supabase){setProfile(null);setAccess(null);return null;}
@@ -150,7 +151,9 @@ export default function App(){
   }
   async function loadManagedEvents(){
     if(!can('events.manage')){setDataError('Tu sesión todavía no reconoce el permiso para administrar eventos. Pulsa ADMIN para actualizar los permisos.');return;}
-    const {data,error}=await supabase.from('fbt_events').select('*').order('starts_at',{ascending:false});
+    const now=new Date().toISOString();
+    const oneHourAgo=new Date(Date.now()-3600000).toISOString();
+    const {data,error}=await supabase.from('fbt_events').select('*').neq('status','cancelled').or(`ends_at.gt.${now},and(ends_at.is.null,starts_at.gt.${oneHourAgo})`).order('starts_at',{ascending:false});
     if(error)setDataError('No se pudieron cargar los eventos: '+niceError(error));else{setEvents(data||[]);setDataError('');}
   }
   async function loadMembers(){
@@ -331,13 +334,15 @@ export default function App(){
     await supabase.auth.signOut();setPage('home');setShowLogin(false);setNotice('Sesión cerrada.');
   }
   async function installApp(){
-    if(installPrompt){installPrompt.prompt();await installPrompt.userChoice;setInstallPrompt(null);return;}
     const ua=navigator.userAgent||'';
     const isIOS=/iphone|ipad|ipod/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-    if(isIOS){
-      setNotice('Para instalar FBT en iPhone: abre esta página en Safari, toca Compartir (cuadrado con flecha hacia arriba), elige «Añadir a pantalla de inicio» y pulsa «Añadir». Si no aparece, desplázate en el menú de Compartir.');
+    const isStandalone=window.matchMedia?.('(display-mode: standalone)').matches||navigator.standalone===true;
+    if(isIOS&&!isStandalone){
+      setNotice('Para instalar FBT en iPhone: abre esta dirección en Safari (no desde Chrome ni dentro de otra app), toca Compartir, desliza hacia arriba y elige «Añadir a pantalla de inicio». Activa «Abrir como app web» si aparece y pulsa «Añadir». Después abre FBT desde el nuevo icono.');
       return;
     }
+    if(installPrompt){installPrompt.prompt();await installPrompt.userChoice;setInstallPrompt(null);return;}
+    if(isIOS){setNotice('FBT ya está instalada. Ábrela desde el icono de la pantalla de inicio.');return;}
     setNotice('Abre el menú del navegador y selecciona «Instalar aplicación» o «Añadir a pantalla de inicio».');
   }
   async function openAdmin(){
@@ -448,6 +453,11 @@ export default function App(){
   }
   async function enablePushNotifications(){
     if(!session?.user||!isActive){setError('Inicia sesión con una cuenta activa para registrar este dispositivo.');return;}
+    const ua=navigator.userAgent||'';
+    const isIOS=/iphone|ipad|ipod/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+    const isStandalone=window.matchMedia?.('(display-mode: standalone)').matches||navigator.standalone===true;
+    if(isIOS&&!isStandalone){setPushStatus('En iPhone primero instala FBT desde Safari: Compartir → Añadir a pantalla de inicio. Abre el icono instalado y vuelve aquí para activar las notificaciones.');return;}
+    if(isIOS&&(!/OS (1[6-9]|[2-9][0-9])_/i.test(ua))){setPushStatus('Las notificaciones web en iPhone requieren iOS 16.4 o posterior. Actualiza iOS y abre FBT desde la pantalla de inicio.');return;}
     if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){
       setPushStatus('Este navegador no permite notificaciones push aquí. En iPhone, instala FBT desde Safari con «Añadir a pantalla de inicio» y abre la aplicación instalada.');return;
     }
@@ -554,7 +564,7 @@ export default function App(){
         <label>O pega una URL de imagen (opcional)<input type="url" value={eventImage} onChange={e=>{setEventImage(e.target.value);setEventImageFile(null);}} placeholder="https://…"/></label>
         {eventImage&&!eventImageFile&&<div className="event-image-preview"><img src={eventImage} alt="Vista previa de imagen"/></div>}
         <div className="form-actions"><button className="primary-button" disabled={busy}>{busy?'Guardando…':editingEvent?'Guardar cambios':'Publicar evento'}</button>{editingEvent&&<button type="button" className="outline-button" onClick={clearEventForm}>Cancelar edición</button>}</div>
-      </form><h3 className="subheading">Eventos existentes</h3>{events.map(event=><div className="manage-row" key={event.id}><div><b>{event.title}</b><small>{fmt(event.starts_at)} · {event.status}</small></div><div className="manage-actions"><button className="outline-button" onClick={()=>startEdit(event)}>Editar</button><button className="danger-button" onClick={()=>cancelEvent(event)}>Cancelar</button></div></div>)}</section>}
+      </form><h3 className="subheading">Eventos existentes</h3>{events.filter(event=>event.status!=='cancelled'&&eventExpiry(event)>Date.now()).map(event=><div className="manage-row" key={event.id}><div><b>{event.title}</b><small>{fmt(event.starts_at)} · {event.status}</small></div><div className="manage-actions"><button className="outline-button" onClick={()=>startEdit(event)}>Editar</button><button className="danger-button" onClick={()=>cancelEvent(event)}>Cancelar</button></div></div>)}</section>}
       {page==='announcements-admin'&&can('announcements.manage')&&<section className="panel form-panel"><span className="eyebrow">COMUNICACIÓN DEL CLAN</span><h2>Publicar comunicado</h2><form onSubmit={saveAnnouncement}><label>Título<input required value={announcementTitle} onChange={e=>setAnnouncementTitle(e.target.value)} placeholder="Aviso importante"/></label><label>Mensaje<textarea required value={announcementBody} onChange={e=>setAnnouncementBody(e.target.value)} placeholder="Escribe el comunicado…"/></label><label>Destinatarios<select value={announcementAudience} onChange={e=>setAnnouncementAudience(e.target.value)}><option value="all">Todo el clan</option><option value="MEMBER">Miembros</option><option value="ADM">Administradores</option><option value="OWNER">Solo propietario</option></select></label><button className="primary-button" disabled={busy}>{busy?'Publicando…':'Publicar comunicado'}</button></form></section>}
       {page==='members-admin'&&can('members.view')&&<section className="panel form-panel"><span className="eyebrow">DIRECTORIO FBT</span><h2>Miembros del clan</h2><button className="outline-button" onClick={loadMembers} disabled={loadingMembers}>{loadingMembers?'Actualizando…':'Actualizar lista'}</button>{members.length?members.map(member=><div className="member-row" key={member.user_id}><div className="member-avatar"><Icon name="shield"/></div><div className="member-info"><b>{member.display_name}</b><small>{member.username||'Sin usuario'} · {member.role_key} · {member.rank_key}</small><span className={'status status-'+member.member_status}>{member.member_status==='active'?'Activo':member.member_status==='pending'?'Pendiente':'Suspendido'}</span></div><div className="member-controls">
         {member.role_key!=='OWNER'&&member.user_id!==session?.user?.id&&can('members.manage')&&<select aria-label="Estado del miembro" value={member.member_status} onChange={e=>changeMember(member.user_id,'member_status',e.target.value)}><option value="pending">Pendiente</option><option value="active">Activo</option><option value="suspended">Suspendido</option></select>}
