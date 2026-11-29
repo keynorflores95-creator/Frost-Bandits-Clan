@@ -28,7 +28,7 @@ function Snowfall(){
   return <div className="snowfall" aria-hidden="true">{flakes.map(f=><i key={f.id} style={{left:f.left+'%',width:f.size+'px',height:f.size+'px',opacity:f.opacity,animationDuration:f.duration+'s',animationDelay:f.delay+'s','--snow-drift':f.drift+'px'}}/>)}</div>;
 }
 function Logo({compact=false}){
-  return <div className={'fbt-logo '+(compact?'compact':'')}><img src="/fbt-emblema-hq.avif?v=1" alt="Emblema oficial Frost Bandits Clan"/><span><b>FROST BANDITS</b><small>CLAN · FBT</small></span></div>;
+  return <div className={'fbt-logo '+(compact?'compact':'')}><img src="/fbt-crest.svg?v=3" alt="Emblema oficial Frost Bandits Clan"/><span><b>FROST BANDITS</b><small>CLAN · FBT</small></span></div>;
 }
 function Icon({name}){
   const paths={
