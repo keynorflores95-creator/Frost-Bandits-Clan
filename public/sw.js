@@ -1,5 +1,5 @@
-const CACHE_NAME = 'fbt-shell-v7';
-const SHELL = ['/', '/manifest.webmanifest', '/fbt-crest.svg', '/apple-touch-icon.png?v=2'];
+const CACHE_NAME = 'fbt-shell-v8';
+const SHELL = ['/', '/manifest.webmanifest', '/fbt-crest.svg', '/apple-touch-icon.png?v=3'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -26,8 +26,8 @@ self.addEventListener('push', event => {
   const title = data.title || 'Frost Bandits Clan';
   const options = {
     body: data.body || 'Tienes una nueva notificación del clan.',
-    icon: '/apple-touch-icon.png',
-    badge: '/apple-touch-icon.png',
+    icon: '/apple-touch-icon.png?v=3',
+    badge: '/apple-touch-icon.png?v=3',
     tag: data.tag || 'fbt-notification',
     renotify: false,
     data: { url: data.url || '/' },
