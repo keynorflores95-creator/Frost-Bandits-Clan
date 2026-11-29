@@ -181,7 +181,7 @@ footer span{float:right;letter-spacing:0}
 }
 @media(max-width:760px){
  .sidebar{display:none}
- .mobile-top{height:68px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 13px;border-bottom:1px solid #29475e;background:#081522;position:sticky;top:0;z-index:10}
+ .mobile-top{position:fixed;top:env(safe-area-inset-top);left:0;right:0;height:68px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 13px;border-bottom:1px solid #29475e;background:rgba(8,21,34,.97);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);z-index:20}
  .menu-button,.admin-entry,.install-button{border:1px solid #35566e;background:#0e2031;color:#ccecff;border-radius:9px;padding:9px 11px;font-size:11px;flex:none}
  .menu-button{font-size:18px;min-width:40px}
  .brand-button{min-width:0}
@@ -190,7 +190,7 @@ footer span{float:right;letter-spacing:0}
  .mobile-top .fbt-logo span{display:none}
  .admin-entry{border-color:#5f98b6;background:linear-gradient(110deg,#174666,#12344d);color:#e0f5ff;font-weight:800}
  .install-button{padding:9px 10px}
- .main-content{margin:0;padding:15px 13px 25px}
+ .main-content{margin:0;padding:calc(83px + env(safe-area-inset-top)) 13px 25px}
  .topbar{display:none}
  .hero-banner{min-height:196px;padding:21px;border-radius:17px}
  .hero-copy{max-width:77%}
